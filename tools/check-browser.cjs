@@ -1,0 +1,92 @@
+// Optional visual regression. Requires Playwright and a Chromium executable.
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const {pathToFileURL} = require('node:url');
+const {chromium} = require('playwright');
+
+async function check() {
+  const root = path.resolve(__dirname, '..');
+  const browser = await chromium.launch({executablePath: process.env.CHROME_PATH, headless: true});
+  try {
+    const page = await browser.newPage({viewport: {width: 1100, height: 800}});
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    const input = await fs.readFile(path.join(root, 'ZX/HSPIDER.Z80'));
+    const {readSnapshot} = await import('../src/snapshot.js');
+    const {ram} = readSnapshot(input);
+
+    // Check direct opening as well as a shared origin for PNG pixel readback.
+    await page.goto(pathToFileURL(path.join(root, 'index.html')).href);
+    await page.getByRole('button', {name: 'Atlas grafiky'}).click();
+    await page.locator('.tile-list canvas').first().waitFor();
+    await page.route('http://horace.test/**', async route => {
+      const file = new URL(route.request().url()).pathname.slice(1) || 'index.html';
+      const allowed = /^(index\.html|game\.css|(src|assets)\/[a-z]+\.(js|png))$/;
+      if (!allowed.test(file)) return route.fulfill({status: 404});
+      const types = {'.png':'image/png', '.css':'text/css', '.js':'text/javascript', '.html':'text/html'};
+      await route.fulfill({body: await fs.readFile(path.join(root, file)), contentType: types[path.extname(file)]});
+    });
+    await page.goto('http://horace.test/');
+    for (const scene of ['Titulní obrazovka', 'Horská cesta', 'Propast', 'Pavoučí doupě']) {
+      await page.getByRole('button', {name: scene, exact: true}).click();
+      assert.equal(await page.locator('#caption').textContent(), scene);
+    }
+    const display = page.locator('#display');
+    const frame = await display.evaluate(e => e.toDataURL());
+    const crt = page.getByLabel('CRT řádkování');
+    assert.equal(await page.locator('.screen').evaluate(e => getComputedStyle(e, '::after').content), '""');
+    await crt.uncheck();
+    assert.equal(await page.locator('.screen').evaluate(e => getComputedStyle(e, '::after').content), 'none');
+    assert.equal(await display.evaluate(e => e.toDataURL()), frame);
+    await page.reload();
+    assert.equal(await crt.isChecked(), false);
+    await crt.check();
+    await page.getByRole('button', {name: 'Atlas grafiky'}).click();
+    await page.locator('.tile-list canvas').first().waitFor();
+    // Independently address the pixels as the blitter and title routine do.
+    const mismatches = await page.evaluate(ram => {
+      const images = [...document.querySelectorAll('.tile-list canvas')];
+      const frames = atlas.flatMap(g => g.frames);
+      const failures = [];
+      for (const [i, f] of frames.entries()) {
+        if (f.address === 0x5FB2 || f.address === 0x5FD1) continue; // live scratch samples
+        const data = images[i].getContext('2d').getImageData(0, 0, f.w, f.h).data;
+        for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) {
+          const col = x >> 3;
+          let bits, mask;
+          if (f.w === 256) {
+            bits = ram[f.address - 0x4000 + (y >> 3) * 16 + (x >> 4)];
+            mask = 128 >> ((x & 8 ? 4 : 0) + (y & 4 ? 2 : 0) + (x & 4 ? 1 : 0));
+          } else {
+            const row = (f.h >> 3) - 1 - (y >> 3);
+            bits = ram[f.address - 0x4000 + row * f.w + col * 8 + (y & 7)];
+            mask = 128 >> (x & 7);
+          }
+          const attr = f.attrs[col];
+          const color = bits & mask ? attr & 7 : (attr >> 3) & 7;
+          const p = (y * f.w + x) * 4;
+          if ([2,4,1].some((bit, j) => data[p+j] !== (color & bit ? 205 : 0)) || data[p+3] !== 255) {
+            failures.push(f.address.toString(16));
+            break;
+          }
+        }
+      }
+      return failures;
+    }, Array.from(ram));
+    assert.deepEqual(mismatches, []);
+    await page.locator('#category').selectOption({label:'Pavouci'});
+    assert.equal(await page.locator('#groups .group').count(), 3);
+    await page.locator('#category').selectOption({label:'Vše'});
+    await page.setViewportSize({width: 360, height: 740});
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.getByRole('button', {name:'Obrazovky', exact:true}).click();
+    assert.ok(await display.evaluate(e => e.getBoundingClientRect().right <= innerWidth));
+    assert.deepEqual(errors, []);
+    console.log('Ověřeno otevření z disku, scény, barvy a pixely atlasu, CRT i mobilní šířka.');
+  } finally {
+    await browser.close();
+  }
+}
+
+check().catch(error => { console.error(error); process.exitCode = 1; });

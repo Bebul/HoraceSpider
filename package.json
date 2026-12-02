@@ -1,0 +1,9 @@
+{
+  "name": "horace-spider",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Port Horace & the Spiders ze snapshotu ZX Spectrum",
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test" }
+}

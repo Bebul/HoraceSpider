@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Horace &amp; the Spiders</title>
+  <link rel="stylesheet" href="game.css">
+  <script defer src="assets/screens.js"></script>
+  <script defer src="assets/atlas.js"></script>
+  <script defer src="src/display.js"></script>
+  <script defer src="src/app.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Horace &amp; the Spiders</h1>
+      <label class="crt"><input type="checkbox" id="crt" checked> CRT řádkování</label>
+    </header>
+    <nav aria-label="Zobrazení">
+      <button type="button" aria-controls="scenes" aria-pressed="true">Obrazovky</button>
+      <button type="button" aria-controls="graphics" aria-pressed="false">Atlas grafiky</button>
+    </nav>
+    <section id="scenes" aria-label="Původní obrazovky" class="layout">
+      <figure>
+        <div class="screen"><canvas id="display" width="256" height="192" aria-label="Titulní obrazovka"></canvas></div>
+        <figcaption><span id="caption">Titulní obrazovka</span><span>256 × 192 px</span></figcaption>
+      </figure>
+      <aside><h2>Obrazovky hry</h2><div id="scene-list"></div></aside>
+    </section>
+    <section id="graphics" aria-label="Atlas grafiky" hidden>
+      <div class="toolbar">
+        <label>Grafika <select id="category"><option>Vše</option></select></label>
+        <a href="analysis/atlas.png" download="horace-atlas.png">Stáhnout atlas PNG</a>
+      </div>
+      <div id="groups"></div>
+    </section>
+  </main>
+</body>
+</html>
