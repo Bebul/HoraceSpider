@@ -5,6 +5,72 @@ const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {chromium} = require('playwright');
 
+async function playMountain(page, root) {
+  const {crossing} = JSON.parse(await fs.readFile(path.join(root, 'test/hills.json'), 'utf8'));
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+  const start = page.locator('#start-hill');
+  const screen = page.locator('#hill-screen');
+  const initial = await screen.evaluate(canvas => canvas.toDataURL());
+  await page.evaluate(() => {
+    const startBuffer = AudioBufferSourceNode.prototype.start;
+    window.playedTones = [];
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      if (this.buffer.getChannelData(0).some(sample => sample !== 0)) window.playedTones.push(this.buffer.length);
+      return startBuffer.apply(this, args);
+    };
+  });
+  await start.click();
+  await page.keyboard.press('Escape');
+  await page.clock.runFor(500);
+  assert.equal(await screen.evaluate(canvas => canvas.toDataURL()), initial);
+  await page.locator('#restart-hill').dispatchEvent('click');
+
+  // Drive the real keyboard and presentation clock. Compare the displayed canvas with
+  // the native port that was checked against the Z80, including the final chasm frame.
+  const expected = await page.evaluate(keys => {
+    const game = new MountainGame(hillAssets);
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 192;
+    return keys.map(mask => {
+      game.advance(mask);
+      canvas.getContext('2d').putImageData(new ImageData(decodeScreen(game.screen), 256, 192), 0, 0);
+      return canvas.toDataURL();
+    });
+  }, crossing.frames.map(f => f.keys));
+  for (let i = 1; i < expected.length; i++) {
+    const jump = crossing.frames[i].keys === 5;
+    if (jump) {
+      await page.keyboard.down('ArrowRight');
+      await page.keyboard.down('ArrowUp');
+    }
+    let matched = false;
+    for (let elapsed = 0; elapsed < 600 && !matched; elapsed += 10) {
+      await page.clock.runFor(10);
+      matched = await screen.evaluate((canvas, image) => canvas.toDataURL() === image, expected[i]);
+    }
+    if (jump) {
+      await page.keyboard.up('ArrowUp');
+      await page.keyboard.up('ArrowRight');
+    }
+    assert.ok(matched, 'hratelný krok ' + (i + 1));
+  }
+  await page.clock.runFor(5);
+  assert.match(await page.locator('#hill-status').textContent(), /propasti.*200.*5/);
+  assert.ok(await page.evaluate(() => new Set(window.playedTones).size >= 4), 'puls a tři tóny skoku');
+  await page.locator('#hill-sound').uncheck();
+  const count = await page.evaluate(() => window.playedTones.length);
+  await page.locator('#restart-hill').click();
+  assert.equal(await screen.evaluate(canvas => canvas.toDataURL()), initial);
+  await page.clock.runFor(45000);
+  assert.match(await page.locator('#hill-status').textContent(), /Sérum došlo/);
+  assert.equal(await page.evaluate(() => window.playedTones.length), count);
+  await page.locator('#restart-hill').click();
+  await page.getByRole('button', {name:'Obrazovky', exact:true}).click();
+  assert.equal(await start.textContent(), 'Pokračovat');
+}
+
 async function check() {
   const root = path.resolve(__dirname, '..');
   const browser = await chromium.launch({executablePath: process.env.CHROME_PATH, headless: true});
@@ -28,6 +94,7 @@ async function check() {
       await route.fulfill({body: await fs.readFile(path.join(root, file)), contentType: types[path.extname(file)]});
     });
     await page.goto('http://horace.test/');
+    await playMountain(page, root);
     for (const scene of ['Titulní obrazovka', 'Horská cesta', 'Propast', 'Pavoučí doupě']) {
       await page.getByRole('button', {name: scene, exact: true}).click();
       assert.equal(await page.locator('#caption').textContent(), scene);
@@ -35,9 +102,9 @@ async function check() {
     const display = page.locator('#display');
     const frame = await display.evaluate(e => e.toDataURL());
     const crt = page.getByLabel('CRT řádkování');
-    assert.equal(await page.locator('.screen').evaluate(e => getComputedStyle(e, '::after').content), '""');
+    assert.equal(await page.locator('#scenes .screen').evaluate(e => getComputedStyle(e, '::after').content), '""');
     await crt.uncheck();
-    assert.equal(await page.locator('.screen').evaluate(e => getComputedStyle(e, '::after').content), 'none');
+    assert.equal(await page.locator('#scenes .screen').evaluate(e => getComputedStyle(e, '::after').content), 'none');
     assert.equal(await display.evaluate(e => e.toDataURL()), frame);
     await page.reload();
     assert.equal(await crt.isChecked(), false);
@@ -83,7 +150,7 @@ async function check() {
     await page.getByRole('button', {name:'Obrazovky', exact:true}).click();
     assert.ok(await display.evaluate(e => e.getBoundingClientRect().right <= innerWidth));
     assert.deepEqual(errors, []);
-    console.log('Ověřeno otevření z disku, scény, barvy a pixely atlasu, CRT i mobilní šířka.');
+    console.log('Ověřen průchod k propasti, zvuk, pauza, konec hry, restart, atlas, CRT i mobilní šířka.');
   } finally {
     await browser.close();
   }

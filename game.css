@@ -44,6 +44,19 @@ a { text-underline-offset: 3px; }
 .tile-list figure { display: flex; flex-direction: column; align-items: start; }
 .tile-list figcaption { font: 12px "IBM Plex Mono", Consolas, monospace; }
 [hidden] { display: none !important; }
+.game-controls p, .game-controls dl, .game-controls label { color: var(--muted); font-size: 14px; line-height: 1.5; }
+.game-controls label { display: inline-flex; gap: 6px; align-items: center; margin: 12px 0; cursor: pointer; }
+.game-actions, .touch-pad { display: flex; flex-wrap: wrap; gap: 8px; }
+.game-actions button, .touch-pad button {
+  border: 1px solid var(--line); background: #222822; border-radius: 6px; padding: 9px 13px;
+}
+#start-hill { background: var(--gold); border-color: var(--gold); color: #272014; }
+.game-controls dl { border-top: 1px solid var(--line); padding-top: 10px; margin: 0; }
+.game-controls dt { color: #f0ecdd; font-weight: 600; }
+.game-controls dd { margin: 0 0 7px; }
+.touch-pad { display: none; margin-top: 10px; }
+.touch-pad button { min-height: 44px; touch-action: none; user-select: none; }
+@media (pointer: coarse), (max-width: 700px) { .touch-pad { display: flex; } }
 @media (max-width: 700px) {
   main { margin: 0 auto; }
   header { flex-wrap: wrap; }

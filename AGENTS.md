@@ -8,7 +8,26 @@ Horace má pět dávek séra. Nejprve přeskakuje pavouky a skalní stupně na h
 - Vstupem je `ZX/HSPIDER.Z80` o délce 14 643 bajtů, SHA-256 `dc61254d516e6b66c342c0d67f759d075411bbf14b87f8d044c191ac4a290ced`. Originál zachovej. Čísla s prefixem `$` jsou hexadecimální adresy nebo hodnoty, rozměry a počty bez prefixu jsou desítkové.
 - Při změnách porovnávej chování se skutečnými instrukcemi v [adresovaném výpisu](analysis/horace.skool). [Mapa kódu a dat pro SkoolKit](analysis/horace.ctl) nese názvy rutin. Výpis zahrnuje každý bajt RAM včetně displeje, pracovních proměnných a zásobníku. Kontrolní sestavení pomocí SkoolKit 10.0 dává přesných 49 152 bajtů se SHA-256 `15cff3176548a77ba9d930ac16f34e3d4f1b8682e11790c3610c170f27b9027e`.
 - Pro návaznost na `C:/dev/FredLoader` zachovej ostré pixely, tmavý zelenošedý podklad, zlaté ovládací prvky a volitelnou vrstvu CRT přes obraz. CRT je prezentační efekt. Referenční pixely, kolize a grafický atlas musí jít získat bez řádkování.
-- První etapa portu obsahuje webový prohlížeč původní grafiky a referenčních obrazovek. Otevři `index.html`. Obnova analytických podkladů je volitelná. Pro výpis použij `sna2skool.py -H -c analysis/horace.ctl ZX/HSPIDER.Z80`, pro zpětné sestavení `skool2bin.py analysis/horace.skool vystup.bin`. Pro snímky scén spusť `python tools/reference.py` se SkoolKitem 10.0.
+- Otevři `index.html` a stiskni **Začít hru**. Výchozí záložka obsahuje hratelnou horskou cestu. Vedle ní jsou původní obrazovky a atlas. Obnova analytických podkladů je volitelná. Pro výpis použij `sna2skool.py -H -c analysis/horace.ctl ZX/HSPIDER.Z80`, pro zpětné sestavení `skool2bin.py analysis/horace.skool vystup.bin`. Pro snímky scén spusť `python tools/reference.py` se SkoolKitem 10.0.
+
+## Hratelná horská cesta
+
+Šipky vlevo a vpravo ovládají chůzi. Šipka nahoru, Q nebo mezerník zahájí skok. Současný skok a pravá šipka přenesou Horace o pět sloupců vpřed. Přes pavouka začni skákat s předstihem, aby byl Horace vysoko už v okamžiku, kdy se jejich znakové buňky překryjí. Dotyková tlačítka umožňují také skok vpřed jedním prstem. Esc hru pozastaví. Odchod do atlasu či jiné karty zastaví herní čas i zvuk. U propasti se vykreslí první snímek další scény se získanými body a zbývajícím sérem.
+
+[Terén a pavouci](src/hillworld.js) pracují s bajty původního displeje. Terén, hrany, panorama i pohyb pavouků se počítají během hry. [Herní smyčka](src/hills.js) řídí vstup, skoky, přepis a obnovu pozadí, kolize, změny séra a skóre, fáze smrti a přechod na břeh propasti. [Webové ovládání a zvuk](src/play.js) vykresluje výsledky, čte klávesy a dotyky a z naměřených hran signálu vytváří vzorky pro Web Audio. Vypnutí zvuku zachovává herní prodlevy.
+
+[Exportér ze Z80](tools/hills.py) reprodukuje počáteční stav na `$605D` z dodaného snapshotu, zachytí T-stavy zápisů na port reproduktoru pro kroky, skok a smrt a vyrobí [podklady](assets/hills.js) i [testovací záznamy](test/hills.json). K obnově spusť `python tools/hills.py` se SkoolKitem 10.0. Web funguje přímo z disku. Při přetočení indexu náhodné tabulky používá opakovatelnou posloupnost hodnot registru R naměřenou při prvním vítězném průchodu. Jiná kombinace kláves na skutečném Spectru může změnit R, a tím i tvar krajiny nebo okamžik dalšího stupně. Doba zvuků vychází přímo z taktů. Doba výpočtu a kreslení je ve webu aproximovaná.
+
+`npm.cmd test` přehraje 166 kontrolních bodů čtyř tras. U každého porovná celých 6912 bajtů displeje včetně atributů pomocí SHA-256, polohu, pózu, fázi skoku, kolizi, šest záznamů pavouků, skóre, sérum a posloupnost zvuků. Vítězná trasa používá výchozí podklady webu. Další tři dostanou hodnoty R změřené na své trase. U dokončených tras test kontroluje také celkovou plánovanou dobu zobrazení s tolerancí 1 % vůči Z80 při 3,5 MHz.
+
+| Referenční vstup | Kontrolní body | Výsledek originálu a portu |
+|---|---:|---|
+| Skok vpřed přes pavouka a na skálu | 30 | První snímek propasti, 200 bodů a 5 sér |
+| Svislý skok, chůze vlevo i vpravo a zásah | 16 | Rozehrané hory, 300 bodů a 4 séra |
+| Bez zásahu hráče | 61 | Ztráta posledního séra, 1000 bodů |
+| Kolize se skálou, nový pokus a přeskok | 59 | První snímek propasti, 400 bodů a 4 séra |
+
+`node tools/check-browser.cjs` s Playwrightem a Chromiem projde vítěznou trasu skutečnými klávesami, porovná vykreslené snímky a ověří přehrání tónů, pauzu, ztlumení, vyčerpání séra a novou hru. Dále kontroluje referenční obrazovky, atlas a CRT. Cestu k prohlížeči lze zadat v `CHROME_PATH`.
 
 ## Snapshot a životní cyklus programu
 
