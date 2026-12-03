@@ -5,71 +5,130 @@ const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {chromium} = require('playwright');
 
-async function playToLair(page, root) {
-  const hills = JSON.parse(await fs.readFile(path.join(root, 'test/hills.json'), 'utf8')).crossing;
-  const chasm = JSON.parse(await fs.readFile(path.join(root, 'test/chasm.json'), 'utf8')).crossing;
-  const route = [...hills.frames.slice(0, -1), ...chasm.frames];
-  await page.clock.install();
-  await page.clock.pauseAt(new Date(Date.now() + 1000));
-  const start = page.locator('#start-hill');
+// Read-only observation of the running game. Input still comes through the page's
+// keyboard/touch listeners, and the page's ordinary timer advances the program.
+async function playCampaign(page, root) {
+  const fixtures = async name => JSON.parse(await fs.readFile(path.join(root, 'test', name + '.json')));
+  const hills = (await fixtures('hills')).crossing.frames;
+  const chasm = (await fixtures('chasm')).crossing.frames;
+  const lair = (await fixtures('lair')).completion.frames;
+  const initialCycles = (await fixtures('campaign')).progression[0].cycles;
+  const route = [...hills.slice(0, -1), ...chasm, ...lair];
   const screen = page.locator('#hill-screen');
-  const initial = await screen.evaluate(canvas => canvas.toDataURL());
+  const start = page.locator('#start-hill');
+  const picture = () => screen.evaluate(c => c.toDataURL());
   await page.evaluate(() => {
-    const startBuffer = AudioBufferSourceNode.prototype.start;
-    window.playedTones = [];
-    AudioBufferSourceNode.prototype.start = function (...args) {
-      if (this.buffer.getChannelData(0).some(sample => sample !== 0)) window.playedTones.push(this.buffer.length);
-      return startBuffer.apply(this, args);
+    window.samples = [];
+    window.audioBlocks = 0;
+    const run = HoraceGame.prototype.run;
+    HoraceGame.prototype.run = function(...args) {
+      window.activeGame = this;
+      return run.apply(this, args);
+    };
+    const observe = HoraceGame.prototype.observe;
+    HoraceGame.prototype.observe = function(pc) {
+      if (pc === 0x6075 || pc === 0x6398 || pc === 0x64bf) {
+        window.samples.push({pc, t: this.cpu.t, pixels: btoa(String.fromCharCode(...this.screen))});
+      }
+      observe.call(this, pc);
+    };
+    const play = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function(...args) {
+      if (this.buffer.getChannelData(0).some(sample => sample !== 0)) window.audioBlocks++;
+      return play.apply(this, args);
     };
   });
-  await start.click();
-  await page.keyboard.press('Escape');
-  await page.clock.runFor(500);
-  assert.equal(await screen.evaluate(canvas => canvas.toDataURL()), initial);
-  await page.locator('#restart-hill').dispatchEvent('click');
 
-  // Drive the real keyboard and presentation clock. Compare the displayed canvas with
-  // the native port that was checked against the Z80, through the first lair frame.
-  const expected = await page.evaluate(keys => {
-    const game = new MountainGame(hillAssets);
-    const canvas = document.createElement('canvas');
-    canvas.width = 256;
-    canvas.height = 192;
-    return keys.map(mask => {
-      game.advance(mask);
-      canvas.getContext('2d').putImageData(new ImageData(decodeScreen(game.screen), 256, 192), 0, 0);
-      return canvas.toDataURL();
-    });
-  }, route.map(f => f.keys));
-  for (let i = 1; i < expected.length; i++) {
-    const down = ['ArrowUp', 'ArrowDown', 'ArrowRight', 'ArrowLeft']
-      .filter((_, bit) => route[i].keys & (1 << bit));
-    if (route[i].keys === 2) await page.getByRole('button', {name:'Sesednout', exact:true}).tap();
-    else for (const key of down) await page.keyboard.down(key);
-    let matched = false;
-    for (let elapsed = 0; elapsed < 800 && !matched; elapsed += 20) {
-      await page.clock.runFor(20);
-      matched = await screen.evaluate((canvas, image) => canvas.toDataURL() === image, expected[i]);
+  const title = await picture();
+  await page.clock.runFor(450);
+  assert.notEqual(await picture(), title, 'animovaný titulek');
+  await start.click();
+  await page.clock.runFor(500);
+  await page.keyboard.press('Escape');
+  const paused = await picture();
+  await page.clock.runFor(500);
+  assert.equal(await picture(), paused);
+  await page.locator('#restart-hill').dispatchEvent('click');
+  await page.evaluate(() => { window.samples = []; });
+  const sha = bytes => require('node:crypto').createHash('sha256').update(bytes).digest('hex');
+  const controls = ['ArrowUp', 'ArrowDown', 'ArrowRight', 'ArrowLeft', 'm'];
+  let held = 0, target = 0, mutedCount, tappedStamp = false;
+  const tap = async label => {
+    const button = page.getByRole('button', {name: label, exact: true});
+    assert.ok(await button.isVisible(), label);
+    await button.evaluate(el => el.scrollIntoView({block:'center'}));
+    const box = await button.boundingBox();
+    await page.touchscreen.tap(box.x + box.width/2, box.y + box.height/2);
+  };
+  for (const [i, frame] of route.entries()) {
+    // At the shared first chasm frame its trace starts counting from zero.
+    const delta = i === 0 ? initialCycles : i === hills.length - 1 ? hills.at(-1).cycles : frame.cycles;
+    target += delta;
+    let mask = frame.keys;
+    if (frame.pc === 0x6398 && mask === 2) { await tap('Sesednout'); mask = 0; }
+    if (frame.pc === 0x64bf && mask === 16 && !tappedStamp) {
+      await tap('Dupnout'); mask = 0; tappedStamp = true;
     }
-    if (route[i].keys !== 2) for (const key of down) await page.keyboard.up(key);
-    assert.ok(matched, 'hratelný krok ' + (i + 1));
-    if (i === hills.frames.length - 1) {
+    for (const [bit, key] of controls.entries()) if (held & ~mask & (1 << bit)) await page.keyboard.up(key);
+    for (const [bit, key] of controls.entries()) if (mask & ~held & (1 << bit)) await page.keyboard.down(key);
+    held = mask;
+    const now = i ? await page.evaluate(() => window.activeGame.cpu.t) : 0;
+    await page.clock.runFor(Math.max(1, Math.ceil((target - now) / 70000)) * 20);
+    for (let j = 0; j < 5 && !(await page.evaluate(i => !!window.samples[i], i)); j++)
+      await page.clock.runFor(10);
+    const sample = await page.evaluate(i => window.samples[i], i);
+    assert.ok(sample, 'hranice ' + i);
+    assert.equal(sample.pc, frame.pc, 'scéna ' + i);
+    assert.equal(sample.t, target, 'takt ' + i);
+    assert.equal(sha(Buffer.from(sample.pixels, 'base64')), frame.screen, 'displej Z80 ' + i);
+    if (!i || route[i - 1].pc !== frame.pc || i === route.length - 1) {
+      const displayed = await screen.evaluate((c, pixels) => {
+        const bytes = Uint8Array.from(atob(pixels), x => x.charCodeAt(0));
+        const rgba = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        const expected = decodeScreen(bytes, Math.floor(window.activeGame.cpu.t / 1120000) % 2 !== 0);
+        return rgba.every((value, k) => value === expected[k]);
+      }, sample.pixels);
+      assert.ok(displayed, 'viditelné pixely při vstupu do scény ' + i);
+    }
+    if (i === hills.length - 1) {
       assert.equal(await page.locator('#scene-title').textContent(), 'Propast');
       await page.setViewportSize({width:390, height:800});
-      assert.equal(await page.getByRole('button', {name:'Sesednout', exact:true}).isVisible(), true);
+      assert.ok(await page.evaluate(() => window.audioBlocks > 0), 'zvuk na výstupu');
+      await page.locator('#hill-sound').uncheck();
+      mutedCount = await page.evaluate(() => window.audioBlocks);
     }
+    if (i === hills.length + chasm.length - 2)
+      assert.equal(await page.locator('#scene-title').textContent(), 'Pavoučí doupě');
   }
-  await page.clock.runFor(5);
-  assert.match(await page.locator('#hill-status').textContent(), /doupěte.*600.*5/);
-  assert.ok(await page.evaluate(() => new Set(window.playedTones).size >= 4), 'puls a tři tóny skoku');
-  await page.locator('#hill-sound').uncheck();
-  const count = await page.evaluate(() => window.playedTones.length);
-  await page.locator('#restart-hill').click();
-  assert.equal(await screen.evaluate(canvas => canvas.toDataURL()), initial);
-  await page.clock.runFor(45000);
-  assert.match(await page.locator('#hill-status').textContent(), /Sérum došlo/);
-  assert.equal(await page.evaluate(() => window.playedTones.length), count);
-  await page.locator('#restart-hill').click();
+  for (const [bit, key] of controls.entries()) if (held & (1 << bit)) await page.keyboard.up(key);
+  assert.ok(tappedStamp);
+  assert.equal(await page.locator('#scene-title').textContent(), 'Horská cesta');
+  assert.equal(await page.locator('#game-round').textContent(), 'Okruh 2');
+  assert.equal(await page.evaluate(() => window.audioBlocks), mutedCount);
+  // Quit using G+H in the original keyboard matrix, return to title with record.
+  await page.keyboard.down('g');
+  await page.keyboard.down('h');
+  await page.clock.runFor(500);
+  await page.keyboard.up('g');
+  await page.keyboard.up('h');
+  assert.equal(await page.locator('#scene-title').textContent(), 'Titulní obrazovka');
+  assert.match(await page.locator('#hill-status').textContent(), /Konečné skóre.*Rekord/);
+  await page.keyboard.press('x');
+  for (let elapsed = 0; elapsed < 3000 && await page.locator('#scene-title').textContent() !== 'Horská cesta'; elapsed += 100)
+    await page.clock.runFor(100);
+  assert.equal(await page.locator('#scene-title').textContent(), 'Horská cesta');
+  assert.equal(await page.locator('#game-round').textContent(), 'Okruh 1');
+  await page.keyboard.down('s');
+  await page.clock.runFor(600);
+  await page.keyboard.up('s');
+  const waitingFrame = await page.evaluate(() => window.activeGame.frames);
+  await page.clock.runFor(350);
+  assert.equal(await page.evaluate(() => window.activeGame.frames), waitingFrame, 'původní pauza S');
+  await page.keyboard.down('Space');
+  await page.clock.runFor(80);
+  await page.keyboard.up('Space');
+  await page.clock.runFor(350);
+  assert.ok(await page.evaluate(() => window.activeGame.frames) > waitingFrame, 'uvolnění nativní pauzy mezerníkem');
   await page.getByRole('button', {name:'Obrazovky', exact:true}).click();
   assert.equal(await start.textContent(), 'Pokračovat');
 }
@@ -91,13 +150,15 @@ async function check() {
     await page.locator('.tile-list canvas').first().waitFor();
     await page.route('http://horace.test/**', async route => {
       const file = new URL(route.request().url()).pathname.slice(1) || 'index.html';
-      const allowed = /^(index\.html|game\.css|(src|assets)\/[a-z]+\.(js|png))$/;
+      const allowed = /^(index\.html|game\.css|(src|assets)\/[a-z0-9]+\.(js|png))$/;
       if (!allowed.test(file)) return route.fulfill({status: 404});
       const types = {'.png':'image/png', '.css':'text/css', '.js':'text/javascript', '.html':'text/html'};
       await route.fulfill({body: await fs.readFile(path.join(root, file)), contentType: types[path.extname(file)]});
     });
+    await page.clock.install();
+    await page.clock.pauseAt(new Date(Date.now() + 1000));
     await page.goto('http://horace.test/');
-    await playToLair(page, root);
+    await playCampaign(page, root);
     for (const scene of ['Titulní obrazovka', 'Horská cesta', 'Propast', 'Pavoučí doupě']) {
       await page.getByRole('button', {name: scene, exact: true}).click();
       assert.equal(await page.locator('#caption').textContent(), scene);
@@ -153,7 +214,7 @@ async function check() {
     await page.getByRole('button', {name:'Obrazovky', exact:true}).click();
     assert.ok(await display.evaluate(e => e.getBoundingClientRect().right <= innerWidth));
     assert.deepEqual(errors, []);
-    console.log('Ověřeny obě scény, přeskoky mezi vlákny, dotykové sesednutí až do doupěte, zvuk, pauza, restart, atlas a CRT.');
+    console.log('Ověřeny všechny tři scény, dotykové sesednutí a dupání, další okruh, zvuk, pauza, restart, atlas a CRT.');
   } finally {
     await browser.close();
   }

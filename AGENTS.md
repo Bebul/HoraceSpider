@@ -8,41 +8,41 @@ Horace má pět dávek séra. Nejprve přeskakuje pavouky a skalní stupně na h
 - Vstupem je `ZX/HSPIDER.Z80` o délce 14 643 bajtů, SHA-256 `dc61254d516e6b66c342c0d67f759d075411bbf14b87f8d044c191ac4a290ced`. Originál zachovej. Čísla s prefixem `$` jsou hexadecimální adresy nebo hodnoty, rozměry a počty bez prefixu jsou desítkové.
 - Při změnách porovnávej chování se skutečnými instrukcemi v [adresovaném výpisu](analysis/horace.skool). [Mapa kódu a dat pro SkoolKit](analysis/horace.ctl) nese názvy rutin. Výpis zahrnuje každý bajt RAM včetně displeje, pracovních proměnných a zásobníku. Kontrolní sestavení pomocí SkoolKit 10.0 dává přesných 49 152 bajtů se SHA-256 `15cff3176548a77ba9d930ac16f34e3d4f1b8682e11790c3610c170f27b9027e`.
 - Pro návaznost na `C:/dev/FredLoader` zachovej ostré pixely, tmavý zelenošedý podklad, zlaté ovládací prvky a volitelnou vrstvu CRT přes obraz. CRT je prezentační efekt. Referenční pixely, kolize a grafický atlas musí jít získat bez řádkování.
-- Otevři `index.html` a stiskni **Začít hru**. Horská cesta plynule pokračuje propastí a končí vstupem do pavoučího doupěte. Vedle hry jsou původní obrazovky a atlas. Obnova analytických podkladů je volitelná. Pro výpis použij `sna2skool.py -H -c analysis/horace.ctl ZX/HSPIDER.Z80`, pro zpětné sestavení `skool2bin.py analysis/horace.skool vystup.bin`. Pro snímky scén spusť `python tools/reference.py` se SkoolKitem 10.0.
+- Otevři `index.html` přímo z disku. Na animovaném titulku stiskni klávesu nebo zvol **Začít hru**. Tři scény tvoří opakující se okruh. Po vyčerpání séra se aktualizuje rekord a vrátí se titulek. Rekord přežije další hry během otevření stránky. Vedle hry jsou původní obrazovky a atlas.
 
-## Hratelná horská cesta
+## Jak hrát
 
-Šipky vlevo a vpravo ovládají chůzi. Šipka nahoru, Q nebo mezerník zahájí skok. Současný skok a pravá šipka přenesou Horace o pět sloupců vpřed. Přes pavouka začni skákat s předstihem, aby byl Horace vysoko už v okamžiku, kdy se jejich znakové buňky překryjí. Dotyková tlačítka umožňují také skok vpřed jedním prstem. Esc hru pozastaví. Odchod do atlasu či jiné karty zastaví herní čas i zvuk. U propasti se vykreslí první snímek další scény se získanými body a zbývajícím sérem.
+**Horská cesta.** Chůzi ovládají ← a → nebo I a P. ↑, Q nebo mezerník zahájí skok. Při současném skoku a pohybu vpravo Horace překoná pět sloupců. Před pavoukem začni skákat s předstihem, aby byl Horace vysoko už ve chvíli, kdy se jejich buňky překryjí. Dotykové **Skok vpřed** spojí oba vstupy.
 
-[Terén a pavouci](src/hillworld.js) pracují s bajty původního displeje. Terén, hrany, panorama i pohyb pavouků se počítají během hry. [Herní smyčka](src/hills.js) řídí vstup, skoky, přepis a obnovu pozadí, kolize, změny séra a skóre, fáze smrti a přechod na břeh propasti. [Webové ovládání a zvuk](src/play.js) vykresluje výsledky, čte klávesy a dotyky a z naměřených hran signálu vytváří vzorky pro Web Audio. Vypnutí zvuku zachovává herní prodlevy.
+**Propast.** Na okraji levého břehu počkej na vlákno přicházející zprava a skoč. Po zachycení se Horace rozhoupe. Jakmile visí klidně a další vlákno je na dosah, znovu skoč. Nad pravým břehem stiskni ↓, Z nebo dotykové **Sesednout**. Když pavouk vytáhne Horace až nahoru, spotřebuje se jedno sérum a další pokus začíná na levém břehu se zachovaným skóre.
 
-[Exportér ze Z80](tools/hills.py) reprodukuje počáteční stav na `$605D` z dodaného snapshotu, zachytí T-stavy zápisů na port reproduktoru pro kroky, skok a smrt a vyrobí [podklady](assets/hills.js) i [testovací záznamy](test/hills.json). K obnově spusť `python tools/hills.py` se SkoolKitem 10.0. Web funguje přímo z disku. Při přetočení indexu náhodné tabulky používá opakovatelnou posloupnost hodnot registru R naměřenou při prvním vítězném průchodu. Jiná kombinace kláves na skutečném Spectru může změnit R, a tím i tvar krajiny nebo okamžik dalšího stupně. Doba zvuků vychází přímo z taktů. Doba výpočtu a kreslení je ve webu aproximovaná.
+**Pavoučí doupě.** Horace pokračuje ve směru chůze i po uvolnění klávesy. Na žebříku změň směr pomocí ↑ nebo ↓. Stoupni si na dvojici bílých buněk uvnitř pásu sítě a dupej klávesou V, B, N, M nebo dotykovým **Dupnout**. V síti vznikne díra. Jakmile v ní pavouk uvázne, dostaň se přímo nad něj a dokonči čtyři dupnutí, než se vyprostí. Pád pavouka přidá 100 bodů. Po posledním pádu musí doběhnout animace. Dokončení všech vln při jedné návštěvě přidá sérum a hra pokračuje v horách. Vyšší obtížnost přináší delší horskou cestu, kratší vlákna a až čtyři vlny v doupěti.
 
-`npm.cmd test` přehraje 166 kontrolních bodů čtyř tras. U každého porovná celých 6912 bajtů displeje včetně atributů pomocí SHA-256, polohu, pózu, fázi skoku, kolizi, šest záznamů pavouků, skóre, sérum a posloupnost zvuků. Vítězná trasa používá výchozí podklady webu. Další tři dostanou hodnoty R změřené na své trase. U dokončených tras test kontroluje také celkovou plánovanou dobu zobrazení s tolerancí 1 % vůči Z80 při 3,5 MHz.
+Esc pozastaví hru i zvuk. Přechod do atlasu nebo do jiného okna také zastaví herní čas. G a H stisknuté současně vrátí hráče přes vyhodnocení rekordu na titulek. Vypnutí zvuku zachová časování všech akcí. CRT řádkování se dá přepnout při hře i při prohlížení původních obrazovek.
 
-| Referenční vstup | Kontrolní body | Výsledek originálu a portu |
+## JavaScriptová hra
+
+Hratelná verze začíná přímo ve stavu registrů a paměti ze snapshotu. Předem přeložené instrukce počítají všechny tři scény, kolize, opravy sítě, čas kreslení, zvuk, rekord i obtížnost dalších okruhů. Každé načtení instrukce aktualizuje registr R, takže se náhoda odvíjí i od načasování kláves. Displej s atributy zůstává součástí herního stavu. [Sestavení programu](tools/build-game.py) · [Překladač do JavaScriptu](tools/compile-z80.py) · [Vygenerovaný program](assets/program.js)
+
+Webová vrstva obsluhuje klávesnicovou matici, dotyková tlačítka a přechody jednobitového reproduktoru na portu FE. Běh dělí na prezentační úseky přibližně po 20 ms při 3,5 MHz. Jedna původní herní aktualizace může trvat několik takových úseků. Původní klávesy používají své řádky matice, šipky a dotyková tlačítka se převedou na odpovídající akci. [Propojení hry](src/game.js) · [Registry a operace](src/z80.js) · [Ovládání a zvuk](src/play.js)
+
+Sestavená stránka funguje bez instalace a bez serveru. Pro obnovení programu spusť `python tools/build-game.py` s Pythonem a SkoolKitem 10.0. Vstupy jsou kontrolovaný `ZX/HSPIDER.Z80`, adresovaný výpis a tiskové a zvukové rutiny ROM 48K z instalace SkoolKitu. Pro obnovu výpisu použij `sna2skool.py -H -c analysis/horace.ctl ZX/HSPIDER.Z80` a pro zpětné sestavení `skool2bin.py analysis/horace.skool vystup.bin`.
+
+## Ověření průchodem originálu
+
+`npm.cmd test` spouští přeloženou hru od uloženého PC a porovnává ji s během nezměněného snapshotu ve SkoolKitu. Kontroly zahrnují 6912 bajtů displeje včetně atributů, pozice a pózy postav, stav pavouků, skóre, sérum a počet taktů mezi aktualizacemi. U doupěte navíc sledují fáze dupání, pád a animaci pavouka, pořadí zvukových rutin i vykreslení zpráv o úmrtí a odměně. Regresní sada obsahuje také samostatné ruční implementace hor a propasti z dřívějších commitů. [Test přeložené hry](test/game.test.js) · [Dřívější model hor](src/hills.js) · [Dřívější model propasti](src/chasm.js)
+
+| Trasa | Kontrolní body dané části | Výsledek |
 |---|---:|---|
-| Skok vpřed přes pavouka a na skálu | 30 | První snímek propasti, 200 bodů a 5 sér |
-| Svislý skok, chůze vlevo i vpravo a zásah | 16 | Rozehrané hory, 300 bodů a 4 séra |
-| Bez zásahu hráče | 61 | Ztráta posledního séra, 1000 bodů |
-| Kolize se skálou, nový pokus a přeskok | 59 | První snímek propasti, 400 bodů a 4 séra |
+| Čtyři průchody horami | 166 | Skoky, přistání, kolize, další pokus, vyčerpání séra a vstup do propasti |
+| Čistý přechod propasti | 73 | Doupě, 600 bodů a 5 sér |
+| Vytažení pavoukem v propasti a nový pokus | 135 | Doupě, 800 bodů a 4 séra |
+| Čistý průchod doupětem | 415 | Druhý okruh, 1000 bodů a 6 sér |
+| Smrt v doupěti, návrat, dokončení téže vlny | 305 | Druhý okruh, 1000 bodů a 5 sér |
 
-`node tools/check-browser.cjs` s Playwrightem a Chromiem projde obě scény klávesami a na pravý břeh sesedne dotykovým tlačítkem na mobilní šířce. Porovná vykreslené snímky a ověří přehrání tónů, pauzu, ztlumení, vyčerpání séra a novou hru. Dále kontroluje referenční obrazovky, atlas a CRT. Cestu k prohlížeči lze zadat v `CHROME_PATH`.
+Tyto trasy mění pouze vstup z klávesnice. Obnovují se příkazy `python tools/hills.py`, `python tools/chasm.py` a `python tools/lair.py`. Samostatná zkouška zachycuje animaci titulku, přesné časy hran reproduktoru, ztrátu posledního séra a uchování rekordu. Pro kontrolu všech obtížností nastavuje dokončovací příznaky na hranicích scén a vln a během šesti návštěv porovná původní a přeložený dispečer, generování dalších obrazovek, zkracování vláken, počet pavouků, dobu uváznutí a sérum. Obnova používá `python tools/campaign.py` s nativním modulem CSimulator ze SkoolKitu. [Reference doupěte](tools/lair.py) · [Reference titulku a obtížnosti](tools/campaign.py)
 
-## Hratelná propast
-
-Dojdi doprava na okraj výchozího břehu. Když se první vlákno přiblíží zprava, stiskni skok. Horace se zachytí, rozhoupá se a pavouk ho začne vytahovat. Jakmile Horace visí klidně a další vlákno se přiblíží zprava, dalším skokem na ně přeskočí. Nad pravým břehem stiskni ↓, Z nebo dotykové **Sesednout**. Horace sám sleze na zem a hra vykreslí první snímek doupěte. Pokud pavouk vytáhne vlákno až nahoru, spotřebuje se jedno sérum a další pokus začíná na levém břehu propasti se zachovaným skóre.
-
-[Propast](src/chasm.js) vykresluje a maže každé vlákno po jednotlivých pásech podle směru a polohy jeho pavouka. Horace má samostatnou fázi letu, stav zavěšení a fázi rozhoupání. O sesednutí rozhoduje jeho aktuální sloupec včetně vychýlení při houpání. Skóre za zachycení se promítne na panel při jeho následující aktualizaci. [Vstup do doupěte](src/lair.js) generuje patra, žebříky a první pozici pavouka a přenese živé skóre, rekord a sérum. Zde hratelná část portu končí.
-
-[Referenční program](tools/chasm.py) vychází z titulního snapshotu, projde hory i propast pouze vstupy z klávesnice a skončí na `$64BF`. Spusť `python tools/chasm.py` se SkoolKitem 10.0 pro obnovení [vstupů a výsledků](test/chasm.json) a [hodnot registru R](assets/chasm.js). Výchozí hra používá posloupnost R z čistého průchodu. Druhá testovací trasa používá vlastní naměřené hodnoty. V obou případech se každý snímek počítá z právě stisknutých kláves a stavu hry.
-
-| Zkouška od levého břehu do prvního snímku doupěte | Kontrolní body | Výsledek originálu a portu |
-|---|---:|---|
-| Zachycení prvního vlákna, tři přeskoky a sesednutí | 73 | 600 bodů a 5 sér |
-| Prázdný skok, rozhoupání mimo dosah, vytažení pavoukem a úspěšný další pokus | 135 | 800 bodů a 4 séra |
-
-`npm.cmd test` porovnává v každém z těchto bodů všech 6912 bajtů displeje podle SHA-256, Horacovu pozici a pózu, fáze letu a zavěšení, čtyři záznamy pavouků, sloupce a délky vláken, skóre, sérum a pořadí zvuků. Čas překreslení vláken je odhadnutý z počtu smazaných a nově kreslených pásů. U obou tras se kontroluje celková plánovaná délka s tolerancí 1 % vůči simulovanému Z80.
+`node tools/check-browser.cjs` s Playwrightem a Chromiem projde klávesami a dotykem celý první okruh přes skutečné webové ovládání. Porovnává herní obrazovky s měřením na Z80. Zkouší také zvuk, pauzu, novou hru, atlas a CRT. Cestu k prohlížeči určuje `CHROME_PATH`. Test samotného překladače lze spustit příkazem `python test/z80-compiler.py`.
 
 ## Snapshot a životní cyklus programu
 
@@ -126,7 +126,7 @@ Bez směru vrací B=4. Při souběhu tlačítek zachová C všechny bity a v B v
 
 Zvuk vytváří jednobitový reproduktor. `$6DF1` střídá na portu `$FE` hodnoty `$5FFE & $1F` a `$5FFE & 7`. Tím mění bit 4 a zachovává tři bity barvy okraje. B/C ovlivňují periodu a průběh, D počet opakování. Titulek používá BC=`$0310`, D=10, kontakt/přenos na vlákně BC=`$0310`, D=8, periodický krátký zvuk pohybu BC=2, DE=`$0080`, dokončení dupnutí BC=`$0410`, D=0. `$7B14` pro první tři fáze skoku čte trojice od `$5CDD`. Smrt má od fáze 6 trojice od `$5BB7`. Společná obsluha `$6C74` předává první bajt jako nízký bajt DE a další dva jako HL do ROM BEEPER `$03B5`, pak znovu vypíná přerušení. Smyčky zvuku i `$6C82` spotřebovávají čas celé hry. Jedna iterace logiky nemá pevnou délku 20 ms.
 
-## Referenční kontrola a hranice této etapy
+## Referenční obrazovky
 
 [Referenční program](tools/reference.py) pokračuje z uloženého PC s dobovou ROM ze SkoolKitu. Přijme start na titulku a poté uvolní klávesy. Pro propast a doupě přesměruje PC přímo na příslušný CALL dispečeru se stavem čerstvě inicializované hry. Snímá skutečný výstup rutin, takže lze stejné obrazy znovu získat bez ručního hraní.
 
@@ -136,7 +136,8 @@ Zvuk vytváří jednobitový reproduktor. `$6DF1` střídá na portu `$FE` hodno
 | Propast | 8. průchod přes `$6398` | `$48E0` | 1 |
 | Doupě | 10. průchod přes `$64BF` | `$50CA` | 3 |
 
-Tyto tři odběry zachycují vzhled samostatných scén. Pro hory a propast používej také výše uvedené průběžné zkoušky od titulku. Při dalším portování doupěte doplň záznamy rozšlapání sítě, pádu pavouka, odměny a přechodu do následujícího cyklu.
+Tyto tři odběry zachycují vzhled samostatných scén. Pro ověření hry po jednotlivých krocích používej také výše uvedené průchody od titulku přes doupě až do dalšího okruhu.
+
 ### Nezávislé ověření proti Z80
 
 Reviewer znovu sestavil výpis, porovnal každý bajt RAM a zopakoval tři odběry displeje. Z prvního průchodu přes `$6075` držel jeden krok Q a pak klávesu uvolnil. Počáteční adresa `$5087` postupně přešla přes `$5067, $5047, $5027, $5047, $5067, $5087`. Při současném Q+P byla posloupnost `$5068, $5049, $504A, $506B, $508C`. V izolované zkoušce čtyř dokončení dupnutí stál Horace na `$4861`, uvázlý pavouk na `$48A1`. Čítač klesl 4 → 3 → 2 → 1 → 0 a teprve poslední volání `$7DB2` změnilo stav pavouka ze 4 na 8.

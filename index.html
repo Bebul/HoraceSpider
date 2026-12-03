@@ -7,13 +7,10 @@
   <link rel="stylesheet" href="game.css">
   <script defer src="assets/screens.js"></script>
   <script defer src="assets/atlas.js"></script>
-  <script defer src="assets/hills.js"></script>
-  <script defer src="assets/chasm.js"></script>
   <script defer src="src/display.js"></script>
-  <script defer src="src/hillworld.js"></script>
-  <script defer src="src/hills.js"></script>
-  <script defer src="src/chasm.js"></script>
-  <script defer src="src/lair.js"></script>
+  <script defer src="src/z80.js"></script>
+  <script defer src="assets/program.js"></script>
+  <script defer src="src/game.js"></script>
   <script defer src="src/app.js"></script>
   <script defer src="src/play.js"></script>
 </head>
@@ -30,28 +27,34 @@
     </nav>
     <section id="play" aria-labelledby="scene-title" class="layout">
       <div>
-        <div class="screen"><canvas id="hill-screen" width="256" height="192" aria-label="Horská cesta, herní obraz"></canvas></div>
-        <div class="touch-pad" aria-label="Dotykové ovládání">
+        <div class="screen"><canvas id="hill-screen" width="256" height="192" tabindex="-1" aria-label="Titulní obrazovka, herní obraz"></canvas></div>
+        <div class="touch-pad" data-phase="hills chasm lair" aria-label="Dotykové ovládání" hidden>
           <button type="button" data-key="8" aria-label="Vlevo">◀</button>
           <button type="button" data-key="4" aria-label="Vpravo">▶</button>
-          <button type="button" data-key="1">Skok</button>
-          <button type="button" data-key="5">Skok vpřed</button>
-          <button type="button" data-key="2" data-chasm hidden>Sesednout</button>
+          <button type="button" data-key="1" data-phase="hills chasm" hidden>Skok</button>
+          <button type="button" data-key="5" data-phase="hills" hidden>Skok vpřed</button>
+          <button type="button" data-key="2" data-phase="chasm" hidden>Sesednout</button>
+          <button type="button" data-key="1" data-phase="lair" hidden>Nahoru</button>
+          <button type="button" data-key="2" data-phase="lair" hidden>Dolů</button>
+          <button type="button" data-key="16" data-phase="lair" hidden>Dupnout</button>
         </div>
       </div>
       <aside class="game-controls">
-        <h2 id="scene-title">Horská cesta</h2>
-        <p id="hill-status" role="status">Přeskoč pavouky a vystoupej k propasti.</p>
+        <h2 id="scene-title">Titulní obrazovka</h2>
+        <p id="game-round" hidden></p>
+        <p id="hill-status" role="status">Stiskni klávesu nebo zvol Začít hru.</p>
         <div class="game-actions">
           <button type="button" id="start-hill">Začít hru</button>
           <button type="button" id="restart-hill" hidden>Nová hra</button>
         </div>
         <label><input type="checkbox" id="hill-sound" checked> Zvuk</label>
-        <dl>
+        <dl data-phase="hills chasm lair" hidden>
           <dt>Chůze</dt><dd>← → nebo I / P</dd>
-          <dt>Skok</dt><dd>↑, Q nebo mezerník</dd>
-          <dt>Skok vpřed</dt><dd>Skok a vpravo současně</dd>
-          <dt data-chasm hidden>Sesednout na břeh</dt><dd data-chasm hidden>↓ nebo Z</dd>
+          <dt data-phase="hills chasm" hidden>Skok</dt><dd data-phase="hills chasm" hidden>↑, Q nebo mezerník</dd>
+          <dt data-phase="hills" hidden>Skok vpřed</dt><dd data-phase="hills" hidden>Skok a vpravo současně</dd>
+          <dt data-phase="chasm" hidden>Sesednout na břeh</dt><dd data-phase="chasm" hidden>↓ nebo Z</dd>
+          <dt data-phase="lair" hidden>Žebříky</dt><dd data-phase="lair" hidden>↑ ↓ nebo Q / Z</dd>
+          <dt data-phase="lair" hidden>Dupnout</dt><dd data-phase="lair" hidden>V, B, N nebo M</dd>
           <dt>Pauza</dt><dd>Esc</dd>
         </dl>
       </aside>

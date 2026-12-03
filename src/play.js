@@ -1,178 +1,323 @@
 (() => {
+  const hz = 3500000;
+  const sliceMs = 20;
   const panel = document.querySelector('#play');
   const canvas = document.querySelector('#hill-screen');
   const display = canvas.getContext('2d');
   const start = document.querySelector('#start-hill');
   const restart = document.querySelector('#restart-hill');
   const status = document.querySelector('#hill-status');
+  const round = document.querySelector('#game-round');
   const sound = document.querySelector('#hill-sound');
   const title = document.querySelector('#scene-title');
   const held = new Map();
-  const buffers = new Map();
-  let game, slice, queue, timer, running, deadline, remaining, keyLatch, audio, source;
-  const keys = new Map([
-    ...['KeyQ', 'Digit4', 'Digit9', 'ArrowUp', 'Space'].map(k => [k, 1]),
-    ...['KeyZ', 'Digit3', 'Digit8', 'ArrowDown'].map(k => [k, 2]),
-    ...['KeyP', 'Digit2', 'Digit7', 'ArrowRight'].map(k => [k, 4]),
-    ...['KeyI', 'Digit1', 'Digit6', 'ArrowLeft'].map(k => [k, 8]),
-  ]);
+  const heldKeyboard = new Set();
+  const audioSources = new Set();
+  const sceneNames = {
+    title: 'Titulní obrazovka', hills: 'Horská cesta', chasm: 'Propast', lair: 'Pavoučí doupě',
+  };
+  const aliases = new Map([['ArrowUp', 1], ['Space', 1], ['ArrowDown', 2], ['ArrowRight', 4], ['ArrowLeft', 8]]);
+  const keyboard = new Map();
+  const special = {'^': 'ShiftLeft', '\n': 'Enter', ' ': 'Space', '*': 'ControlRight'};
+  for (const [row, symbols] of ['^ZXCV', 'ASDFG', 'QWERT', '12345', '09876', 'POIUY', '\nLKJH', ' *MNB'].entries()) {
+    for (const [bit, symbol] of Array.from(symbols).entries()) {
+      const code = special[symbol] ?? (/\d/.test(symbol) ? 'Digit' : 'Key') + symbol;
+      keyboard.set(code, {row, mask: 1 << bit});
+    }
+  }
+  keyboard.set('ShiftRight', keyboard.get('ShiftLeft'));
+  const direction = {
+    mask: 15, pending: 0, tick: null, rows: new Uint8Array(8),
+    codes: new Set(['KeyQ', 'Digit4', 'Digit9', 'KeyZ', 'Digit3', 'Digit8',
+      'KeyP', 'Digit2', 'Digit7', 'KeyI', 'Digit1', 'Digit6']),
+  };
+  const stamp = {
+    mask: 16, pending: 0, tick: null, rows: new Uint8Array(8),
+    codes: new Set(['KeyV', 'KeyB', 'KeyN', 'KeyM']),
+  };
+  let game, timer, deadline, audio, filter, audioDeadline;
+  let paused = true, starting = false;
 
-  function stopTone() {
-    if (source) {
+  function stopAudio() {
+    for (const source of audioSources) {
       source.stop();
       source.disconnect();
-      source = null;
     }
+    audioSources.clear();
+    audioDeadline = 0;
   }
-  function playTone(offsetMs) {
-    stopTone();
-    if (!sound.checked || !slice.tone || !audio || audio.state !== 'running') return;
-    if (!buffers.has(slice.tone)) {
-      const {cycles, edges} = hillAssets.tones[slice.tone];
-      const hz = audio.sampleRate;
-      const buffer = audio.createBuffer(1, Math.ceil(cycles * hz / 3500000), hz);
-      const pcm = buffer.getChannelData(0);
-      let edge = 0;
-      for (let i = 0; i < pcm.length; i++) {
-        while (edge < edges.length && edges[edge] <= i * 3500000 / hz) edge++;
-        if (edge > 0 && edge < edges.length) pcm[i] = edge & 1 ? 0.13 : -0.13;
-      }
-      buffers.set(slice.tone, buffer);
-    }
-    const buffer = buffers.get(slice.tone);
-    if (offsetMs / 1000 >= buffer.duration) return;
-    source = audio.createBufferSource();
-    source.buffer = buffer;
-    source.connect(audio.destination);
-    source.start(0, offsetMs / 1000);
-  }
+
   function unlockAudio() {
-    if (sound.checked && window.AudioContext) {
-      audio ??= new AudioContext();
-      if (audio.state === 'suspended') audio.resume().catch(() => {});
+    if (!sound.checked || !window.AudioContext) return;
+    if (!audio) {
+      audio = new AudioContext();
+      filter = audio.createBiquadFilter();
+      filter.type = 'highpass';
+      filter.frequency.value = 20;
+      filter.connect(audio.destination);
     }
+    if (audio.state === 'suspended') audio.resume().catch(() => {});
   }
-  function clearInput() {
-    held.clear();
-    keyLatch = 0;
+
+  function playAudio(from, elapsed, speaker, edges) {
+    if (!sound.checked || audio?.state !== 'running') return;
+    if (!(audioDeadline > audio.currentTime)) audioDeadline = audio.currentTime + 0.025;
+    const length = Math.round(elapsed * audio.sampleRate / hz);
+    if (speaker || edges.length) {
+      const buffer = audio.createBuffer(1, length, audio.sampleRate);
+      const samples = buffer.getChannelData(0);
+      let edge = 0;
+      for (let i = 0; i < length; i++) {
+        const sampleTime = from + (i * hz) / audio.sampleRate;
+        while (edge < edges.length && edges[edge] <= sampleTime) {
+          speaker = !speaker;
+          edge++;
+        }
+        samples[i] = speaker ? 0.18 : 0;
+      }
+      const source = audio.createBufferSource();
+      source.buffer = buffer;
+      source.connect(filter);
+      source.onended = () => {
+        source.disconnect();
+        audioSources.delete(source);
+      };
+      audioSources.add(source);
+      source.start(audioDeadline);
+    }
+    audioDeadline += length / audio.sampleRate;
   }
-  function input() {
-    let mask = keyLatch;
+
+  function heldMask() {
+    let mask = 0;
     for (const value of held.values()) mask |= value;
-    keyLatch = 0;
     return mask;
   }
+
+  function setKeyboardKey(rows, code) {
+    const {row, mask} = keyboard.get(code);
+    rows[row] |= mask;
+  }
+
+  function clearLatch(latch) {
+    latch.pending = 0;
+    latch.tick = null;
+    latch.rows.fill(0);
+  }
+
+  function expireLatch(latch, scanned) {
+    // A turn that has already started might have read its input before the tap.
+    // The following turn can consume the tap or ignore it during an animation.
+    if (scanned || (latch.tick !== null && game.finishedPlayerTicks > latch.tick)) clearLatch(latch);
+  }
+
+  function latchActions(latch) {
+    // Keep a quick tap until the program starts the corresponding scan.
+    // Pause and quit use the current keys because they can wait for release.
+    latch.pending = heldMask() & latch.mask;
+    latch.tick = game.playerTicks;
+    latch.rows.fill(0);
+    for (const code of heldKeyboard) {
+      if (latch.codes.has(code)) setKeyboardKey(latch.rows, code);
+    }
+  }
+
   function press(id, mask) {
     held.set(id, mask);
-    keyLatch = 0;
-    for (const down of held.values()) keyLatch |= down;
+    latchActions(mask === stamp.mask ? stamp : direction);
   }
+
+  function clearInput() {
+    held.clear();
+    heldKeyboard.clear();
+    game.keys = 0;
+    clearLatch(direction);
+    clearLatch(stamp);
+    game.keyboardRows.fill(0);
+  }
+
   function paint() {
-    display.putImageData(new ImageData(decodeScreen(slice.pixels), 256, 192), 0, 0);
+    const flash = Math.floor(game.cpu.t / (hz * 0.32)) % 2 !== 0;
+    display.putImageData(new ImageData(decodeScreen(game.screen, flash), 256, 192), 0, 0);
   }
+
   function instructions() {
-    if (game.phase === 'lair') return 'Vstup do pavoučího doupěte.';
-    return game.phase === 'chasm'
-      ? 'Dojdi na okraj břehu. Skoč po vlákně, které se blíží z pravé strany. Na druhém břehu sesedni šipkou dolů.'
-      : 'Přeskoč pavouky a vystoupej k propasti.';
+    if (game.phase === 'title') {
+      return game.lastScore === null
+        ? 'Stiskni klávesu nebo zvol Začít hru.'
+        : 'Konečné skóre ' + game.lastScore + '. Rekord ' + game.high + '.';
+    }
+    if (game.phase === 'lair') return 'Po žebřících lez nahoru a dolů. Dupáním proboř síť a shoď uvázlé pavouky.';
+    if (game.phase === 'chasm') return 'Na okraji břehu skoč po vlákně, které se blíží zprava. Na druhém břehu sesedni.';
+    return 'Přeskoč pavouky a vystoupej k propasti.';
   }
+
   function showScene() {
-    const chasm = game.phase === 'chasm';
-    const name = game.phase === 'lair' ? 'Pavoučí doupě' : chasm ? 'Propast' : 'Horská cesta';
+    const phase = game.phase;
+    const name = sceneNames[phase];
     title.textContent = name;
     canvas.setAttribute('aria-label', name + ', herní obraz');
-    for (const control of panel.querySelectorAll('[data-chasm]')) control.hidden = !chasm;
-    status.textContent = instructions();
-  }
-  function schedule() {
-    playTone(slice.ms - remaining);
-    deadline = performance.now() + remaining;
-    timer = setTimeout(next, remaining);
-  }
-  function next() {
-    if (!running) return;
-    if (!queue.length) {
-      if (game.phase === 'over' || game.phase === 'lair') {
-        running = false;
-        start.hidden = true;
-        status.textContent = game.phase === 'lair'
-          ? 'Dorazil jsi do doupěte. Skóre ' + game.score + ', sérum ' + game.mem[0x6902] + '.'
-          : 'Sérum došlo. Konečné skóre ' + game.score + '.';
-        return;
-      }
-      const previous = game.phase;
-      queue = game.advance(input());
-      if (previous !== game.phase && game.phase !== 'over') showScene();
+    round.hidden = phase === 'title';
+    round.textContent = 'Okruh ' + game.round;
+    for (const control of panel.querySelectorAll('[data-phase]')) {
+      control.hidden = !control.dataset.phase.split(' ').includes(phase);
     }
-    slice = queue.shift();
-    remaining = slice.ms;
+    const playing = phase !== 'title' || starting;
+    start.textContent = playing ? (paused ? 'Pokračovat' : 'Pozastavit') : 'Začít hru';
+    restart.hidden = !playing;
+    status.textContent = paused && playing ? 'Hra je pozastavená.' : instructions();
+  }
+
+  function advance() {
+    timer = null;
+    const phase = game.phase;
+    const before = game.cpu.t, speaker = game.speaker;
+    const {directionScans, stampScans} = game;
+    game.keys = heldMask() | direction.pending | stamp.pending;
+    for (let row = 0; row < game.keyboardRows.length; row++) {
+      game.keyboardRows[row] = direction.rows[row] | stamp.rows[row];
+    }
+    for (const code of heldKeyboard) setKeyboardKey(game.keyboardRows, code);
+    try {
+      game.run((hz * sliceMs) / 1000);
+    } catch (error) {
+      pause();
+      status.textContent = 'Hru se nepodařilo spustit. ' + error.message;
+      console.error(error);
+      return;
+    }
+    expireLatch(direction, game.directionScans !== directionScans);
+    expireLatch(stamp, game.stampScans !== stampScans);
+    if (game.phase !== phase) {
+      starting = false;
+      if (game.phase === 'title') clearInput();
+      else if (game.phase !== 'lair') clearLatch(stamp);
+      showScene();
+    }
+    const elapsed = game.cpu.t - before;
+    playAudio(before, elapsed, speaker, game.edges);
+    game.edges.length = 0;
     paint();
+    deadline = Math.max(performance.now(), deadline + (elapsed * 1000) / hz);
     schedule();
   }
-  function reset() {
+
+  function schedule() {
+    if (!paused && timer === null) timer = setTimeout(advance, Math.max(0, deadline - performance.now()));
+  }
+
+  function pause() {
     clearTimeout(timer);
-    stopTone();
+    timer = null;
     clearInput();
-    game = new MountainGame(hillAssets, undefined, game?.high ?? 0);
-    queue = game.advance();
-    slice = queue.shift();
-    remaining = slice.ms;
-    running = false;
-    paint();
-    start.hidden = false;
-    start.textContent = 'Začít hru';
-    restart.hidden = true;
+    stopAudio();
+    paused = true;
     showScene();
   }
-  function pause() {
-    clearInput();
-    if (!running) return;
-    clearTimeout(timer);
-    remaining = Math.max(0, deadline - performance.now());
-    stopTone();
-    running = false;
-    start.textContent = 'Pokračovat';
-    status.textContent = 'Hra je pozastavená.';
-  }
+
   function resume() {
-    unlockAudio();
-    running = true;
-    start.textContent = 'Pozastavit';
-    restart.hidden = false;
-    status.textContent = instructions();
-    schedule();
+    if (paused) {
+      paused = false;
+      deadline = performance.now() + sliceMs;
+      schedule();
+    }
+    showScene();
   }
-  start.addEventListener('click', () => running ? pause() : resume());
-  restart.addEventListener('click', () => { reset(); resume(); });
-  sound.addEventListener('change', () => {
+
+  function begin() {
+    starting = true;
+    game.startKey = true;
+    resumePlaying();
+  }
+
+  function resumePlaying() {
     unlockAudio();
-    if (running) playTone(Math.max(0, slice.ms - (deadline - performance.now())));
+    resume();
+    canvas.focus({preventScroll: true});
+  }
+
+  function reset(newGame = false) {
+    clearTimeout(timer);
+    timer = null;
+    stopAudio();
+    game = new HoraceGame(game?.high ?? 0);
+    clearInput();
+    paused = true;
+    starting = false;
+    paint();
+    if (newGame) begin();
+    else resume();
+  }
+
+  start.addEventListener('click', () => {
+    if (game.phase === 'title' && !starting) begin();
+    else if (paused) resumePlaying();
+    else pause();
+  });
+  restart.addEventListener('click', () => reset(true));
+  sound.addEventListener('change', () => {
+    if (sound.checked) unlockAudio();
+    else stopAudio();
   });
 
   window.addEventListener('keydown', event => {
-    if (panel.hidden || start.hidden) return;
-    if (event.code === 'Escape') {
+    const {code} = event;
+    if (panel.hidden || event.defaultPrevented || event.altKey || event.metaKey || (event.ctrlKey && code !== 'ControlRight')) return;
+    const target = event.target instanceof Element ? event.target : null;
+    if ((code === 'Space' || code === 'Enter') && target?.closest('button, input, select, textarea, a')) return;
+    if (event.repeat) {
+      if (code === 'Escape' || aliases.has(code) || keyboard.has(code)) event.preventDefault();
+      return;
+    }
+    if (code === 'Escape') {
       event.preventDefault();
-      if (!event.repeat) running ? pause() : resume();
-    } else if (running && keys.has(event.code)) {
-      event.preventDefault();
-      if (!event.repeat) {
-        press(event.code, keys.get(event.code));
+      if (paused) resumePlaying();
+      else pause();
+    } else if (game.phase === 'title' && !starting) {
+      const editing = target?.closest('input:not([type=checkbox]), select, textarea, [contenteditable=true], nav');
+      if (!editing && (event.key?.length === 1 || aliases.has(code) || code === 'Enter')) {
+        event.preventDefault();
+        begin();
       }
+    } else if (!paused && aliases.has(code)) {
+      event.preventDefault();
+      if (code === 'Space') heldKeyboard.add(code);
+      press(code, aliases.get(code));
+    } else if (!paused && keyboard.has(code)) {
+      event.preventDefault();
+      heldKeyboard.add(code);
+      if (direction.codes.has(code)) latchActions(direction);
+      if (game.phase === 'lair' && stamp.codes.has(code)) latchActions(stamp);
     }
   });
-  window.addEventListener('keyup', event => held.delete(event.code));
+  window.addEventListener('keyup', event => {
+    held.delete(event.code);
+    heldKeyboard.delete(event.code);
+  });
   for (const button of panel.querySelectorAll('[data-key]')) {
     button.addEventListener('pointerdown', event => {
       event.preventDefault();
-      if (!running) return;
+      if (paused || game.phase === 'title') return;
       button.setPointerCapture(event.pointerId);
       press(event.pointerId, Number(button.dataset.key));
     });
-    button.addEventListener('lostpointercapture', event => held.delete(event.pointerId));
+    button.addEventListener('click', event => {
+      if (!paused && event.detail === 0 && game.phase !== 'title') {
+        const mask = Number(button.dataset.key);
+        const latch = mask === stamp.mask ? stamp : direction;
+        latch.pending |= mask;
+        latch.tick = game.playerTicks;
+      }
+    });
+    for (const release of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      button.addEventListener(release, event => held.delete(event.pointerId));
+    }
   }
   window.addEventListener('blur', pause);
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
-  document.querySelector('nav').addEventListener('click', () => { if (panel.hidden) pause(); });
+  document.querySelector('nav').addEventListener('click', () => {
+    if (panel.hidden) pause();
+    else if (game.phase === 'title' && !starting) resume();
+  });
   reset();
 })();
