@@ -38,6 +38,24 @@ class HoraceGame {
 
   get score() { return Number(String.fromCharCode(...this.mem.subarray(0x68bb, 0x68c0))) || 0; }
   get high() { return Number(String.fromCharCode(...this.mem.subarray(0x68c0, 0x68c5))) || 0; }
+  get serum() { return this.mem[0x6902]; }
+  get canAddSerum() { return this.phase !== 'title' && !this.mem[0x68eb] && this.serum > 0 && this.serum < 99; }
+
+  addSerum() {
+    if (!this.canAddSerum) return null;
+    const doses = ++this.mem[0x6902];
+    const digits = String(doses).padStart(2, ' ');
+    const chars = this.cpu.read16(0x5c36);
+    // $6AA8 prints the count at row 0, column 6. Use the same character
+    // generator and leave the HUD attributes and CPU state in place.
+    for (let column = 0; column < digits.length; column++) {
+      const glyph = chars + 8 * digits.charCodeAt(column);
+      for (let row = 0; row < 8; row++) {
+        this.mem[0x4006 + column + 256 * row] = this.mem[glyph + row];
+      }
+    }
+    return doses;
+  }
 
   readKeyboard(port) {
     let value = 255;

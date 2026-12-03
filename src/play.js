@@ -6,6 +6,7 @@
   const display = canvas.getContext('2d');
   const start = document.querySelector('#start-hill');
   const restart = document.querySelector('#restart-hill');
+  const addSerum = document.querySelector('#add-serum');
   const status = document.querySelector('#hill-status');
   const round = document.querySelector('#game-round');
   const sound = document.querySelector('#hill-sound');
@@ -139,6 +140,7 @@
   function paint() {
     const flash = Math.floor(game.cpu.t / (hz * 0.32)) % 2 !== 0;
     display.putImageData(new ImageData(decodeScreen(game.screen, flash), 256, 192), 0, 0);
+    addSerum.disabled = !game.canAddSerum;
   }
 
   function instructions() {
@@ -255,6 +257,14 @@
     else pause();
   });
   restart.addEventListener('click', () => reset(true));
+  addSerum.addEventListener('click', event => {
+    const doses = game.addSerum();
+    if (doses === null) return;
+    paint();
+    status.textContent = (paused ? 'Hra je pozastavená. ' : '')
+      + 'Dávka přidána. Zásoba séra je nyní ' + doses + '.';
+    if (!paused && event.detail > 0) canvas.focus({preventScroll: true});
+  });
   sound.addEventListener('change', () => {
     if (sound.checked) unlockAudio();
     else stopAudio();

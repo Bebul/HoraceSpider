@@ -16,6 +16,7 @@ async function playCampaign(page, root) {
   const route = [...hills.slice(0, -1), ...chasm, ...lair];
   const screen = page.locator('#hill-screen');
   const start = page.locator('#start-hill');
+  const addSerum = page.getByRole('button', {name:'Přidat sérum', exact:true});
   const picture = () => screen.evaluate(c => c.toDataURL());
   await page.evaluate(() => {
     window.samples = [];
@@ -40,6 +41,7 @@ async function playCampaign(page, root) {
   });
 
   const title = await picture();
+  assert.ok(await addSerum.isHidden());
   await page.clock.runFor(450);
   assert.notEqual(await picture(), title, 'animovaný titulek');
   await start.click();
@@ -48,6 +50,17 @@ async function playCampaign(page, root) {
   const paused = await picture();
   await page.clock.runFor(500);
   assert.equal(await picture(), paused);
+  const serum = () => page.evaluate(() => window.activeGame.mem[0x6902]);
+  const before = await serum();
+  await addSerum.click();
+  assert.equal(await serum(), before + 1);
+  assert.notEqual(await picture(), paused, 'počitadlo séra se překreslí i v pauze');
+  await page.keyboard.press('Escape');
+  await addSerum.click();
+  assert.equal(await serum(), before + 2);
+  for (let elapsed = 0; elapsed < 15000 && await serum() === before + 2; elapsed += 200)
+    await page.clock.runFor(200);
+  assert.equal(await serum(), before + 1, 'zásah spotřebuje jednu z přidaných dávek');
   await page.locator('#restart-hill').dispatchEvent('click');
   await page.evaluate(() => { window.samples = []; });
   const sha = bytes => require('node:crypto').createHash('sha256').update(bytes).digest('hex');
@@ -82,6 +95,7 @@ async function playCampaign(page, root) {
     assert.equal(sample.t, target, 'takt ' + i);
     assert.equal(sha(Buffer.from(sample.pixels, 'base64')), frame.screen, 'displej Z80 ' + i);
     if (!i || route[i - 1].pc !== frame.pc || i === route.length - 1) {
+      assert.ok(await addSerum.isVisible());
       const displayed = await screen.evaluate((c, pixels) => {
         const bytes = Uint8Array.from(atob(pixels), x => x.charCodeAt(0));
         const rgba = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
