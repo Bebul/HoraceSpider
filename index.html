@@ -8,9 +8,12 @@
   <script defer src="assets/screens.js"></script>
   <script defer src="assets/atlas.js"></script>
   <script defer src="assets/hills.js"></script>
+  <script defer src="assets/chasm.js"></script>
   <script defer src="src/display.js"></script>
   <script defer src="src/hillworld.js"></script>
   <script defer src="src/hills.js"></script>
+  <script defer src="src/chasm.js"></script>
+  <script defer src="src/lair.js"></script>
   <script defer src="src/app.js"></script>
   <script defer src="src/play.js"></script>
 </head>
@@ -25,7 +28,7 @@
       <button type="button" aria-controls="scenes" aria-pressed="false">Obrazovky</button>
       <button type="button" aria-controls="graphics" aria-pressed="false">Atlas grafiky</button>
     </nav>
-    <section id="play" aria-label="Horská cesta" class="layout">
+    <section id="play" aria-labelledby="scene-title" class="layout">
       <div>
         <div class="screen"><canvas id="hill-screen" width="256" height="192" aria-label="Horská cesta, herní obraz"></canvas></div>
         <div class="touch-pad" aria-label="Dotykové ovládání">
@@ -33,10 +36,11 @@
           <button type="button" data-key="4" aria-label="Vpravo">▶</button>
           <button type="button" data-key="1">Skok</button>
           <button type="button" data-key="5">Skok vpřed</button>
+          <button type="button" data-key="2" data-chasm hidden>Sesednout</button>
         </div>
       </div>
       <aside class="game-controls">
-        <h2>Horská cesta</h2>
+        <h2 id="scene-title">Horská cesta</h2>
         <p id="hill-status" role="status">Přeskoč pavouky a vystoupej k propasti.</p>
         <div class="game-actions">
           <button type="button" id="start-hill">Začít hru</button>
@@ -47,6 +51,7 @@
           <dt>Chůze</dt><dd>← → nebo I / P</dd>
           <dt>Skok</dt><dd>↑, Q nebo mezerník</dd>
           <dt>Skok vpřed</dt><dd>Skok a vpravo současně</dd>
+          <dt data-chasm hidden>Sesednout na břeh</dt><dd data-chasm hidden>↓ nebo Z</dd>
           <dt>Pauza</dt><dd>Esc</dd>
         </dl>
       </aside>

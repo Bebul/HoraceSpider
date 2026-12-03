@@ -6,6 +6,7 @@
   const restart = document.querySelector('#restart-hill');
   const status = document.querySelector('#hill-status');
   const sound = document.querySelector('#hill-sound');
+  const title = document.querySelector('#scene-title');
   const held = new Map();
   const buffers = new Map();
   let game, slice, queue, timer, running, deadline, remaining, keyLatch, audio, source;
@@ -69,6 +70,20 @@
   function paint() {
     display.putImageData(new ImageData(decodeScreen(slice.pixels), 256, 192), 0, 0);
   }
+  function instructions() {
+    if (game.phase === 'lair') return 'Vstup do pavoučího doupěte.';
+    return game.phase === 'chasm'
+      ? 'Dojdi na okraj břehu. Skoč po vlákně, které se blíží z pravé strany. Na druhém břehu sesedni šipkou dolů.'
+      : 'Přeskoč pavouky a vystoupej k propasti.';
+  }
+  function showScene() {
+    const chasm = game.phase === 'chasm';
+    const name = game.phase === 'lair' ? 'Pavoučí doupě' : chasm ? 'Propast' : 'Horská cesta';
+    title.textContent = name;
+    canvas.setAttribute('aria-label', name + ', herní obraz');
+    for (const control of panel.querySelectorAll('[data-chasm]')) control.hidden = !chasm;
+    status.textContent = instructions();
+  }
   function schedule() {
     playTone(slice.ms - remaining);
     deadline = performance.now() + remaining;
@@ -77,15 +92,17 @@
   function next() {
     if (!running) return;
     if (!queue.length) {
-      if (game.phase !== 'hills') {
+      if (game.phase === 'over' || game.phase === 'lair') {
         running = false;
         start.hidden = true;
-        status.textContent = game.phase === 'chasm'
-          ? 'Dorazil jsi k propasti. Skóre ' + game.score + ', sérum ' + game.mem[0x6902] + '.'
+        status.textContent = game.phase === 'lair'
+          ? 'Dorazil jsi do doupěte. Skóre ' + game.score + ', sérum ' + game.mem[0x6902] + '.'
           : 'Sérum došlo. Konečné skóre ' + game.score + '.';
         return;
       }
+      const previous = game.phase;
       queue = game.advance(input());
+      if (previous !== game.phase && game.phase !== 'over') showScene();
     }
     slice = queue.shift();
     remaining = slice.ms;
@@ -105,7 +122,7 @@
     start.hidden = false;
     start.textContent = 'Začít hru';
     restart.hidden = true;
-    status.textContent = 'Přeskoč pavouky a vystoupej k propasti.';
+    showScene();
   }
   function pause() {
     clearInput();
@@ -122,7 +139,7 @@
     running = true;
     start.textContent = 'Pozastavit';
     restart.hidden = false;
-    status.textContent = 'Přeskoč pavouky a vystoupej k propasti.';
+    status.textContent = instructions();
     schedule();
   }
   start.addEventListener('click', () => running ? pause() : resume());

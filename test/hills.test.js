@@ -6,7 +6,7 @@ import { runInNewContext } from 'node:vm';
 
 const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
 const {MountainGame, assets} = runInNewContext(
-  ['src/hillworld.js', 'src/hills.js', 'assets/hills.js'].map(read).join('\n') +
+  ['src/hillworld.js', 'src/hills.js', 'src/chasm.js', 'assets/chasm.js', 'assets/hills.js'].map(read).join('\n') +
   '\n;({MountainGame, assets:hillAssets})', {atob});
 const traces = JSON.parse(read('test/hills.json'));
 

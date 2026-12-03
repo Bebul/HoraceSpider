@@ -5,8 +5,10 @@ const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {chromium} = require('playwright');
 
-async function playMountain(page, root) {
-  const {crossing} = JSON.parse(await fs.readFile(path.join(root, 'test/hills.json'), 'utf8'));
+async function playToLair(page, root) {
+  const hills = JSON.parse(await fs.readFile(path.join(root, 'test/hills.json'), 'utf8')).crossing;
+  const chasm = JSON.parse(await fs.readFile(path.join(root, 'test/chasm.json'), 'utf8')).crossing;
+  const route = [...hills.frames.slice(0, -1), ...chasm.frames];
   await page.clock.install();
   await page.clock.pauseAt(new Date(Date.now() + 1000));
   const start = page.locator('#start-hill');
@@ -27,7 +29,7 @@ async function playMountain(page, root) {
   await page.locator('#restart-hill').dispatchEvent('click');
 
   // Drive the real keyboard and presentation clock. Compare the displayed canvas with
-  // the native port that was checked against the Z80, including the final chasm frame.
+  // the native port that was checked against the Z80, through the first lair frame.
   const expected = await page.evaluate(keys => {
     const game = new MountainGame(hillAssets);
     const canvas = document.createElement('canvas');
@@ -38,26 +40,27 @@ async function playMountain(page, root) {
       canvas.getContext('2d').putImageData(new ImageData(decodeScreen(game.screen), 256, 192), 0, 0);
       return canvas.toDataURL();
     });
-  }, crossing.frames.map(f => f.keys));
+  }, route.map(f => f.keys));
   for (let i = 1; i < expected.length; i++) {
-    const jump = crossing.frames[i].keys === 5;
-    if (jump) {
-      await page.keyboard.down('ArrowRight');
-      await page.keyboard.down('ArrowUp');
-    }
+    const down = ['ArrowUp', 'ArrowDown', 'ArrowRight', 'ArrowLeft']
+      .filter((_, bit) => route[i].keys & (1 << bit));
+    if (route[i].keys === 2) await page.getByRole('button', {name:'Sesednout', exact:true}).tap();
+    else for (const key of down) await page.keyboard.down(key);
     let matched = false;
-    for (let elapsed = 0; elapsed < 600 && !matched; elapsed += 10) {
-      await page.clock.runFor(10);
+    for (let elapsed = 0; elapsed < 800 && !matched; elapsed += 20) {
+      await page.clock.runFor(20);
       matched = await screen.evaluate((canvas, image) => canvas.toDataURL() === image, expected[i]);
     }
-    if (jump) {
-      await page.keyboard.up('ArrowUp');
-      await page.keyboard.up('ArrowRight');
-    }
+    if (route[i].keys !== 2) for (const key of down) await page.keyboard.up(key);
     assert.ok(matched, 'hratelný krok ' + (i + 1));
+    if (i === hills.frames.length - 1) {
+      assert.equal(await page.locator('#scene-title').textContent(), 'Propast');
+      await page.setViewportSize({width:390, height:800});
+      assert.equal(await page.getByRole('button', {name:'Sesednout', exact:true}).isVisible(), true);
+    }
   }
   await page.clock.runFor(5);
-  assert.match(await page.locator('#hill-status').textContent(), /propasti.*200.*5/);
+  assert.match(await page.locator('#hill-status').textContent(), /doupěte.*600.*5/);
   assert.ok(await page.evaluate(() => new Set(window.playedTones).size >= 4), 'puls a tři tóny skoku');
   await page.locator('#hill-sound').uncheck();
   const count = await page.evaluate(() => window.playedTones.length);
@@ -75,7 +78,7 @@ async function check() {
   const root = path.resolve(__dirname, '..');
   const browser = await chromium.launch({executablePath: process.env.CHROME_PATH, headless: true});
   try {
-    const page = await browser.newPage({viewport: {width: 1100, height: 800}});
+    const page = await browser.newPage({viewport: {width: 1100, height: 800}, hasTouch:true});
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     const input = await fs.readFile(path.join(root, 'ZX/HSPIDER.Z80'));
@@ -94,7 +97,7 @@ async function check() {
       await route.fulfill({body: await fs.readFile(path.join(root, file)), contentType: types[path.extname(file)]});
     });
     await page.goto('http://horace.test/');
-    await playMountain(page, root);
+    await playToLair(page, root);
     for (const scene of ['Titulní obrazovka', 'Horská cesta', 'Propast', 'Pavoučí doupě']) {
       await page.getByRole('button', {name: scene, exact: true}).click();
       assert.equal(await page.locator('#caption').textContent(), scene);
@@ -150,7 +153,7 @@ async function check() {
     await page.getByRole('button', {name:'Obrazovky', exact:true}).click();
     assert.ok(await display.evaluate(e => e.getBoundingClientRect().right <= innerWidth));
     assert.deepEqual(errors, []);
-    console.log('Ověřen průchod k propasti, zvuk, pauza, konec hry, restart, atlas, CRT i mobilní šířka.');
+    console.log('Ověřeny obě scény, přeskoky mezi vlákny, dotykové sesednutí až do doupěte, zvuk, pauza, restart, atlas a CRT.');
   } finally {
     await browser.close();
   }

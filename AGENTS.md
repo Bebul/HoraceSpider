@@ -8,7 +8,7 @@ Horace má pět dávek séra. Nejprve přeskakuje pavouky a skalní stupně na h
 - Vstupem je `ZX/HSPIDER.Z80` o délce 14 643 bajtů, SHA-256 `dc61254d516e6b66c342c0d67f759d075411bbf14b87f8d044c191ac4a290ced`. Originál zachovej. Čísla s prefixem `$` jsou hexadecimální adresy nebo hodnoty, rozměry a počty bez prefixu jsou desítkové.
 - Při změnách porovnávej chování se skutečnými instrukcemi v [adresovaném výpisu](analysis/horace.skool). [Mapa kódu a dat pro SkoolKit](analysis/horace.ctl) nese názvy rutin. Výpis zahrnuje každý bajt RAM včetně displeje, pracovních proměnných a zásobníku. Kontrolní sestavení pomocí SkoolKit 10.0 dává přesných 49 152 bajtů se SHA-256 `15cff3176548a77ba9d930ac16f34e3d4f1b8682e11790c3610c170f27b9027e`.
 - Pro návaznost na `C:/dev/FredLoader` zachovej ostré pixely, tmavý zelenošedý podklad, zlaté ovládací prvky a volitelnou vrstvu CRT přes obraz. CRT je prezentační efekt. Referenční pixely, kolize a grafický atlas musí jít získat bez řádkování.
-- Otevři `index.html` a stiskni **Začít hru**. Výchozí záložka obsahuje hratelnou horskou cestu. Vedle ní jsou původní obrazovky a atlas. Obnova analytických podkladů je volitelná. Pro výpis použij `sna2skool.py -H -c analysis/horace.ctl ZX/HSPIDER.Z80`, pro zpětné sestavení `skool2bin.py analysis/horace.skool vystup.bin`. Pro snímky scén spusť `python tools/reference.py` se SkoolKitem 10.0.
+- Otevři `index.html` a stiskni **Začít hru**. Horská cesta plynule pokračuje propastí a končí vstupem do pavoučího doupěte. Vedle hry jsou původní obrazovky a atlas. Obnova analytických podkladů je volitelná. Pro výpis použij `sna2skool.py -H -c analysis/horace.ctl ZX/HSPIDER.Z80`, pro zpětné sestavení `skool2bin.py analysis/horace.skool vystup.bin`. Pro snímky scén spusť `python tools/reference.py` se SkoolKitem 10.0.
 
 ## Hratelná horská cesta
 
@@ -27,7 +27,22 @@ Horace má pět dávek séra. Nejprve přeskakuje pavouky a skalní stupně na h
 | Bez zásahu hráče | 61 | Ztráta posledního séra, 1000 bodů |
 | Kolize se skálou, nový pokus a přeskok | 59 | První snímek propasti, 400 bodů a 4 séra |
 
-`node tools/check-browser.cjs` s Playwrightem a Chromiem projde vítěznou trasu skutečnými klávesami, porovná vykreslené snímky a ověří přehrání tónů, pauzu, ztlumení, vyčerpání séra a novou hru. Dále kontroluje referenční obrazovky, atlas a CRT. Cestu k prohlížeči lze zadat v `CHROME_PATH`.
+`node tools/check-browser.cjs` s Playwrightem a Chromiem projde obě scény klávesami a na pravý břeh sesedne dotykovým tlačítkem na mobilní šířce. Porovná vykreslené snímky a ověří přehrání tónů, pauzu, ztlumení, vyčerpání séra a novou hru. Dále kontroluje referenční obrazovky, atlas a CRT. Cestu k prohlížeči lze zadat v `CHROME_PATH`.
+
+## Hratelná propast
+
+Dojdi doprava na okraj výchozího břehu. Když se první vlákno přiblíží zprava, stiskni skok. Horace se zachytí, rozhoupá se a pavouk ho začne vytahovat. Jakmile Horace visí klidně a další vlákno se přiblíží zprava, dalším skokem na ně přeskočí. Nad pravým břehem stiskni ↓, Z nebo dotykové **Sesednout**. Horace sám sleze na zem a hra vykreslí první snímek doupěte. Pokud pavouk vytáhne vlákno až nahoru, spotřebuje se jedno sérum a další pokus začíná na levém břehu propasti se zachovaným skóre.
+
+[Propast](src/chasm.js) vykresluje a maže každé vlákno po jednotlivých pásech podle směru a polohy jeho pavouka. Horace má samostatnou fázi letu, stav zavěšení a fázi rozhoupání. O sesednutí rozhoduje jeho aktuální sloupec včetně vychýlení při houpání. Skóre za zachycení se promítne na panel při jeho následující aktualizaci. [Vstup do doupěte](src/lair.js) generuje patra, žebříky a první pozici pavouka a přenese živé skóre, rekord a sérum. Zde hratelná část portu končí.
+
+[Referenční program](tools/chasm.py) vychází z titulního snapshotu, projde hory i propast pouze vstupy z klávesnice a skončí na `$64BF`. Spusť `python tools/chasm.py` se SkoolKitem 10.0 pro obnovení [vstupů a výsledků](test/chasm.json) a [hodnot registru R](assets/chasm.js). Výchozí hra používá posloupnost R z čistého průchodu. Druhá testovací trasa používá vlastní naměřené hodnoty. V obou případech se každý snímek počítá z právě stisknutých kláves a stavu hry.
+
+| Zkouška od levého břehu do prvního snímku doupěte | Kontrolní body | Výsledek originálu a portu |
+|---|---:|---|
+| Zachycení prvního vlákna, tři přeskoky a sesednutí | 73 | 600 bodů a 5 sér |
+| Prázdný skok, rozhoupání mimo dosah, vytažení pavoukem a úspěšný další pokus | 135 | 800 bodů a 4 séra |
+
+`npm.cmd test` porovnává v každém z těchto bodů všech 6912 bajtů displeje podle SHA-256, Horacovu pozici a pózu, fáze letu a zavěšení, čtyři záznamy pavouků, sloupce a délky vláken, skóre, sérum a pořadí zvuků. Čas překreslení vláken je odhadnutý z počtu smazaných a nově kreslených pásů. U obou tras se kontroluje celková plánovaná délka s tolerancí 1 % vůči simulovanému Z80.
 
 ## Snapshot a životní cyklus programu
 
@@ -121,7 +136,7 @@ Zvuk vytváří jednobitový reproduktor. `$6DF1` střídá na portu `$FE` hodno
 | Propast | 8. průchod přes `$6398` | `$48E0` | 1 |
 | Doupě | 10. průchod přes `$64BF` | `$50CA` | 3 |
 
-Tyto tři případy ověřují generování, počáteční pozice a kreslení. Úplnou cestu mezi vlákny, smrt, odměnu a přechod do dalšího cyklu odvozujeme z uvedených instrukcí. Pro implementaci řízení doplň vstupní záznamy těchto událostí a porovnej pozici hráče, pole aktérů, skóre, sérum i oba úseky displeje po každém kroku. Celkový čas proměnlivého herního kroku a ROM tóny teprve vyžadují měření.
+Tyto tři odběry zachycují vzhled samostatných scén. Pro hory a propast používej také výše uvedené průběžné zkoušky od titulku. Při dalším portování doupěte doplň záznamy rozšlapání sítě, pádu pavouka, odměny a přechodu do následujícího cyklu.
 ### Nezávislé ověření proti Z80
 
 Reviewer znovu sestavil výpis, porovnal každý bajt RAM a zopakoval tři odběry displeje. Z prvního průchodu přes `$6075` držel jeden krok Q a pak klávesu uvolnil. Počáteční adresa `$5087` postupně přešla přes `$5067, $5047, $5027, $5047, $5067, $5087`. Při současném Q+P byla posloupnost `$5068, $5049, $504A, $506B, $508C`. V izolované zkoušce čtyř dokončení dupnutí stál Horace na `$4861`, uvázlý pavouk na `$48A1`. Čítač klesl 4 → 3 → 2 → 1 → 0 a teprve poslední volání `$7DB2` změnilo stav pavouka ze 4 na 8.

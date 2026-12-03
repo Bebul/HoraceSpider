@@ -70,6 +70,7 @@ class MountainGame extends HillWorld {
     m.fill(0, 0x6972, 0x6992);
     m.fill(paper, 0x6992, 0x6996);
     m[0x68f8] = 0;
+    m[0x68f7] = 1;
     m[0x68ed] = 1;
     m[0x6904] = 2;
   }
@@ -93,7 +94,7 @@ class MountainGame extends HillWorld {
       pos = hillRow(pos, stage < 5 ? -1 : 1);
       if (stage === 7) phase = 0;
     }
-    if ((phase & 7) >= 3) {
+    if (!m[0x5ff2] && (phase & 7) >= 3) {
       for (let edge = 0x68d1; edge < 0x68e0; edge += 3) {
         const gap = (m[edge + 1] & 31) - (pos & 31);
         if (m[edge] && (gap === 0 || gap === 1)) {
@@ -144,7 +145,9 @@ class MountainGame extends HillWorld {
     const m = this.mem;
     m[0x68ed] = 2;
     m[0x68ec] ^= 1;
-    this.setWord(0x690a, this.word((m[0x68ec] ? 0x5d36 : 0x5dbe) + 2 * m[0x6907]));
+    const pose = m[0x68f7] ? this.word((m[0x68ec] ? 0x5d36 : 0x5dbe) + 2 * m[0x6907])
+      : (m[0x68ec] ? 0x5e46 : 0x5e66);
+    this.setWord(0x690a, pose);
   }
   die() {
     const m = this.mem;
@@ -152,7 +155,7 @@ class MountainGame extends HillWorld {
     --m[0x6902];
     for (let phase = m[0x6901] + 1; phase <= 8; phase++) {
       const sprite = phase === 8 ? 0x5ea6 : (phase & 1 ? 0x5e86 : 0x5d5e);
-      this.tiles(this.word(0x6908), sprite, 2, 2, 0x29);
+      this.tiles(this.word(0x6908), sprite, 2, 2, m[0x5ffd]);
       if (phase >= 6) this.note(0x5bb7, phase - 6);
       this.hold((phase < 6 ? 4096 : 32768) * 26 / 3500);
     }
@@ -160,14 +163,15 @@ class MountainGame extends HillWorld {
   }
   serumMessage() {
     const last = this.mem[0x6902] === 0;
-    this.text(1, last ? 2 : 4, last ? 'NO SERUM: DANGEROUS TO GO ON!' : 'ONE SERUM LESS: WATCH OUT!', 0x2b, true);
+    const paper = this.mem[0x5ffb];
+    this.text(1, last ? 2 : 4, last ? 'NO SERUM: DANGEROUS TO GO ON!' : 'ONE SERUM LESS: WATCH OUT!', paper | 3, true);
     this.hold(30 * 0x3000 * 26 / 3500 + 30);
-    this.text(1, 0, ' '.repeat(32), 0x28);
+    this.text(1, 0, ' '.repeat(32), paper);
     this.hold(0x3000 * 26 / 3500); // $6078, after the message has cleared
   }
 
   // $6375–64A1: build the receiving scene with the same RNG and live HUD.
-  enterChasm() {
+  drawChasmBanks() {
     const m = this.mem;
     m.fill(0, 0x4000, 0x5800);
     m.fill(0x30, 0x5800, 0x5b00);
@@ -192,41 +196,18 @@ class MountainGame extends HillWorld {
     this.tiles(0x50fb, 0x5b40, 1, 2, 6);
     for (let x = 0; x < 4; x++) this.ground(0x50dc + x);
 
-    // First ceiling spider moves one column left. Its old thread is erased before the new one is drawn.
-    m[0x5ed8] = this.random(2) + 4;
-    m.copyWithin(0x690f, 0x68c5, 0x68d1);
-    m[0x6912] = 3;
-    this.setWord(0x6913, 0x405d);
-    m[0x6915] = 1;
-    this.tiles(0x405e, 0x669e, 2, 2, 0x30);
-    this.tiles(0x405d, 0x65a6, 2, 2, 0x32);
-    m[0x5fc9] = 0x80 | 29;
-    m[0x5fca] = m[0x5ed4];
-    for (let y = 0; y < m[0x5fca]; y++) this.tiles(hillRow(0x409e, y), 0x669e, 2, 1, 0x30);
-    for (let y = 0; y < m[0x5fca]; y++) {
-      for (let i = 0; i < 8; i++) {
-        const bit = this.randomPair() & 1;
-        m[0x5fd1 + i] = bit;
-        m[0x5fd9 + i] = bit ? 0 : 128;
-      }
-      this.tiles(hillRow(0x409d, y), 0x5fd1, 2, 1, 0x31);
-    }
     this.text(0, 0, 'SERUM      SCORE        HI      ', 0x30);
-    this.hud(0x30);
     this.text(0, 27, String(this.high).padStart(5), 0x30);
-    this.hold(90); // Build the first chasm screen before Horace appears.
-    const pos = hillRow(bank, -1);
-    this.initPlayer(pos, 0x30);
-    this.tiles(pos, this.word(0x690a), 2, 2, 0x31);
-    m[0x6904]--;
-    this.advancePose();
-    this.phase = 'chasm';
+    m[0x5ed8] = 1;
+    m[0x5fbc] = m[0x5fbd] = m[0x5fc0] = 0;
+    this.setWord(0x5fbe, 0);
+    m[0x6906] = m[0x6901] = 0;
   }
 
   advance(keys = 0) {
     this.sequence = [];
     const m = this.mem;
-    if (this.phase !== 'hills') return this.sequence;
+    if (this.phase !== 'hills' && this.phase !== 'chasm') return this.sequence;
     if (m[0x6901] === 8) {
       this.serumMessage();
       if (!m[0x6902]) {
@@ -235,13 +216,24 @@ class MountainGame extends HillWorld {
         this.hold(0);
         return this.sequence;
       }
-      this.restartHill();
+      if (this.phase === 'chasm') this.drawChasmBanks();
+      else this.restartHill();
+    }
+    if (this.phase === 'chasm') {
+      this.chasm.advance(keys);
+      return this.sequence;
     }
     if (m[0x68e7]) {
-      // The next CALL in the dispatcher enters the chasm. Stop at its first drawn player frame.
       this.hold(0x3000 * 26 / 3500); // extra wait at $608D
-      this.enterChasm();
-      this.hold(0);
+      this.drawChasmBanks();
+      this.phase = 'chasm';
+      this.chasm = new ChasmScene(this);
+      this.chasm.tick(keys);
+      this.hold(90);
+      if (this.seeds === this.assets.seeds) {
+        this.seeds = chasmSeeds;
+        this.seedIndex = 0;
+      }
       return this.sequence;
     }
     if (m[0x6901]) this.die();
