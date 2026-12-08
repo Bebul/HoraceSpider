@@ -20,6 +20,23 @@ Horace má pět dávek séra. Nejprve přeskakuje pavouky a skalní stupně na h
 
 Esc pozastaví hru i zvuk. Přechod do atlasu nebo do jiného okna také zastaví herní čas. G a H stisknuté současně vrátí hráče přes vyhodnocení rekordu na titulek. Vypnutí zvuku zachová časování všech akcí. CRT řádkování se dá přepnout při hře i při prohlížení původních obrazovek.
 
+## Hrát ve dvou
+
+Na titulku zvol **Hrát ve dvou → Vytvořit pozvánku**. Pošli parťákovi odkaz nebo osmiznakový kód. Při spuštění z disku každý otevře vlastní kopii `index.html` a použijete kód. Až oba zvolíte **Jsem připraven**, začne lov. Každý začíná se třemi séry. Jeden může vydupat díru před koutem, kde se druhý schová. První příchozí pavouk v díře uvázne, další po něm nepřejde. Na uvázlého pavouka může dupat kterýkoli hráč. Každé dokončené dupnutí se počítá. Čtvrté pavouka shodí a při dopadu se hráči, který je dokončil, připíše 100 bodů. Každé další doupě má o dva pavouky více a všem doplní jednu dávku séra až do tří. Esc, skrytí stránky nebo přechod do atlasu pozastaví oba hráče.
+
+Oba prohlížeče simulují doupě 48 × 32 buněk po 50 ms a přes WebRTC si předávají vstupy. Zakladatel poskytne společný seed a referenční čas. PeerJS se načítá z přibaleného souboru při založení místnosti nebo při vstupu do ní. Výchozí signalizaci zajišťuje PeerJS Cloud. Vlastní signalizaci a TURN lze nastavit před vytvořením místnosti na obou stránkách prostřednictvím `window.HoracePeerOptions`. Příklad pro lokální PeerServer:
+
+```js
+window.HoracePeerOptions = {
+  host: 'localhost', port: 9000, path: '/signal', secure: false,
+  config: { iceServers: [] }
+};
+```
+
+Při nasazení může stránka naplnit `config.iceServers` vlastními STUN a TURN servery včetně dočasných přístupových údajů. Po krátkém výpadku ponechte obě stránky otevřené. Po obnovení kanálu oba znovu potvrdí připravenost.
+
+`npm.cmd test` ověří také pravidla kooperace a přepočet opožděných vstupů. Po `npm.cmd ci` spustí `node tools/check-coop.cjs` dva prohlížečové klienty, dočasný místní PeerServer a průchod první úrovní. Cestu k Chromiu určuje `CHROME_PATH`.
+
 ## JavaScriptová hra
 
 Hratelná verze začíná přímo ve stavu registrů a paměti ze snapshotu. Předem přeložené instrukce počítají všechny tři scény, kolize, opravy sítě, čas kreslení, zvuk, rekord i obtížnost dalších okruhů. Každé načtení instrukce aktualizuje registr R, takže se náhoda odvíjí i od načasování kláves. Displej s atributy zůstává součástí herního stavu. [Sestavení programu](tools/build-game.py) · [Překladač do JavaScriptu](tools/compile-z80.py) · [Vygenerovaný program](assets/program.js)
