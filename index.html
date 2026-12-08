@@ -13,6 +13,11 @@
   <script defer src="src/game.js"></script>
   <script defer src="src/app.js"></script>
   <script defer src="src/play.js"></script>
+  <script defer src="src/coop-world.js"></script>
+  <script defer src="src/coop-sync.js"></script>
+  <script defer src="src/coop-room.js"></script>
+  <script defer src="src/coop-view.js"></script>
+  <script defer src="src/coop-ui.js"></script>
 </head>
 <body>
   <main>
@@ -22,6 +27,7 @@
     </header>
     <nav aria-label="Zobrazení">
       <button type="button" aria-controls="play" aria-pressed="true">Hrát</button>
+      <button type="button" id="coop-tab" aria-controls="coop" aria-pressed="false">Ve dvou</button>
       <button type="button" aria-controls="scenes" aria-pressed="false">Obrazovky</button>
       <button type="button" aria-controls="graphics" aria-pressed="false">Atlas grafiky</button>
     </nav>
@@ -45,6 +51,7 @@
         <p id="hill-status" role="status">Stiskni klávesu nebo zvol Začít hru.</p>
         <div class="game-actions">
           <button type="button" id="start-hill">Začít hru</button>
+          <button type="button" id="open-coop" data-phase="title">Hrát ve dvou</button>
           <button type="button" id="restart-hill" hidden>Nová hra</button>
           <button type="button" id="add-serum" data-phase="hills chasm lair" hidden>Přidat sérum</button>
         </div>
@@ -58,6 +65,48 @@
           <dt data-phase="lair" hidden>Dupnout</dt><dd data-phase="lair" hidden>V, B, N nebo M</dd>
           <dt>Pauza</dt><dd>Esc</dd>
         </dl>
+      </aside>
+    </section>
+    <section id="coop" class="layout" aria-labelledby="coop-title" hidden>
+      <div>
+        <div id="coop-viewport"><div class="screen"><canvas id="coop-screen" width="384" height="256" tabindex="-1" aria-label="Společné pavoučí doupě"></canvas></div></div>
+        <div id="coop-pad" class="touch-pad" aria-label="Ovládání v doupěti" hidden>
+          <button type="button" data-key="8" aria-label="Vlevo">◀</button>
+          <button type="button" data-key="4" aria-label="Vpravo">▶</button>
+          <button type="button" data-key="1" aria-label="Nahoru">▲</button>
+          <button type="button" data-key="2" aria-label="Dolů">▼</button>
+          <button type="button" data-key="16">Dupnout</button>
+        </div>
+      </div>
+      <aside class="game-controls">
+        <h2 id="coop-title">Společné doupě</h2>
+        <p id="coop-status" role="status"></p>
+        <div id="coop-lobby" class="game-actions">
+          <button type="button" id="coop-create">Vytvořit pozvánku</button>
+          <form id="coop-join-form">
+            <label for="coop-code">Kód pozvánky</label>
+            <input id="coop-code" maxlength="8" autocomplete="off" spellcheck="false" required>
+            <button type="submit">Připojit se kódem</button>
+          </form>
+        </div>
+        <div id="coop-invite" class="game-actions" hidden>
+          <label for="coop-share-code">Kód místnosti</label>
+          <input id="coop-share-code" readonly><button type="button" data-copy="coop-share-code">Kopírovat kód</button>
+          <div id="coop-link-row">
+            <label for="coop-link">Odkaz pro parťáka</label>
+            <input id="coop-link" readonly><button type="button" data-copy="coop-link">Kopírovat odkaz</button>
+          </div>
+        </div>
+        <div id="coop-hud" hidden><p id="coop-level"></p><p id="coop-p0"></p><p id="coop-p1"></p></div>
+        <div class="game-actions">
+          <button type="button" id="coop-ready" hidden>Jsem připraven</button>
+          <button type="button" id="coop-pause" hidden>Pozastavit</button>
+          <button type="button" id="coop-leave" hidden>Opustit místnost</button>
+        </div>
+        <label><input type="checkbox" id="coop-sound" checked> Zvuk</label>
+        <dl><dt>Chůze a žebříky</dt><dd>← → ↑ ↓ nebo I, P, Q, Z</dd>
+          <dt>Společný lov</dt><dd>Podrž V, B, N nebo M nad bílým článkem sítě. Parťák ti může vydupat díru před koutem. Na uvázlého pavouka může dupat kdokoli. Čtvrté dupnutí ho shodí a hráč, který dupnul naposledy, získá 100 bodů.</dd>
+          <dt>Pauza pro oba</dt><dd>Esc</dd></dl>
       </aside>
     </section>
     <section id="scenes" aria-label="Původní obrazovky" class="layout" hidden>

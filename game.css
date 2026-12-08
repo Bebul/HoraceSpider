@@ -8,8 +8,20 @@
   --gold: #f6d278;
 }
 * { box-sizing: border-box; }
-body { margin: 0; min-height: 100svh; }
-main { width: min(100%, 1056px); margin: 4vh auto; padding: clamp(14px, 2.5vw, 28px); }
+body { margin: 0; min-height: 100svh; container-type: inline-size; }
+main {
+  --padding: clamp(14px, 2.5vw, 28px);
+  --tracks: calc(min(100cqw, 1056px) - 2 * var(--padding) - 24px);
+  --solo-screen: min(calc(.75 * var(--tracks)), calc(var(--tracks) - 200px));
+  --coop-screen: calc(1.5 * var(--solo-screen));
+  width: min(100%, 1056px); margin: 4vh auto; padding: var(--padding);
+}
+main:has(#coop:not([hidden])) { width: min(100%, calc(1056px + .5 * var(--solo-screen))); }
+#coop { display: flex; flex-wrap: wrap; }
+#coop > div { width: var(--coop-screen); max-width: 100%; min-width: 0; }
+#coop > aside { flex: 1 1 200px; }
+#coop-viewport { overflow-x: auto; }
+#coop-viewport .screen { width: var(--coop-screen); }
 header, nav, figcaption, .toolbar, .tile-list, .crt { display: flex; align-items: center; }
 header, figcaption, .toolbar { justify-content: space-between; gap: 12px; }
 h1 { margin: 0; font: 800 clamp(30px, 6vw, 52px)/1 "Barlow Condensed", "Arial Narrow", sans-serif; letter-spacing: -.05em; }
@@ -58,10 +70,19 @@ a { text-underline-offset: 3px; }
 .touch-pad button { min-height: 44px; touch-action: none; user-select: none; }
 @media (pointer: coarse), (max-width: 700px) { .touch-pad { display: flex; } }
 @media (max-width: 700px) {
-  main { margin: 0 auto; }
+  main { margin: 0 auto; --solo-screen: calc(100cqw - 2 * var(--padding)); }
   header { flex-wrap: wrap; }
   .layout, #groups { grid-template-columns: 1fr; }
   #scene-list { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .scene { gap: 7px; }
   .scene canvas { width: 40px; height: 30px; }
 }
+
+#coop :is(form, #coop-link-row) { display: grid; gap: 7px; width: 100%; }
+#coop :is(#coop-lobby, #coop-invite) { margin-bottom: 12px; }
+#coop :is(#coop-lobby, #coop-invite) label { margin: 0; }
+#coop input:not([type=checkbox]) { min-width: 0; width: 100%; padding: 8px; color: inherit; background: #171d19; border: 1px solid var(--line); border-radius: 4px; font: 1rem Consolas, monospace; }
+#coop-create, #coop-ready { background: var(--gold); color: #272014; }
+#coop #coop-p0 { color: #81dc88; }
+#coop #coop-p1 { color: #70dcdf; }
+@media (max-width: 440px) { nav button { padding-inline: 8px; } }

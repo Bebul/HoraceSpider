@@ -164,7 +164,7 @@ async function check() {
     await page.locator('.tile-list canvas').first().waitFor();
     await page.route('http://horace.test/**', async route => {
       const file = new URL(route.request().url()).pathname.slice(1) || 'index.html';
-      const allowed = /^(index\.html|game\.css|(src|assets)\/[a-z0-9]+\.(js|png))$/;
+      const allowed = /^(index\.html|game\.css|(src|assets)\/[a-z0-9-]+\.(js|png))$/;
       if (!allowed.test(file)) return route.fulfill({status: 404});
       const types = {'.png':'image/png', '.css':'text/css', '.js':'text/javascript', '.html':'text/html'};
       await route.fulfill({body: await fs.readFile(path.join(root, file)), contentType: types[path.extname(file)]});

@@ -4,6 +4,16 @@
   "private": true,
   "type": "module",
   "description": "Port Horace & the Spiders ze snapshotu ZX Spectrum",
-  "engines": { "node": ">=20" },
-  "scripts": { "test": "node --test" }
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "express": "4.22.3",
+    "peer": "1.0.2",
+    "peerjs": "1.5.5",
+    "playwright": "1.58.2"
+  }
 }
